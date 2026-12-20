@@ -55,7 +55,7 @@ const SparklineCurve = React.memo(function SparklineCurve({ data = [], strokeCol
 
 export default function DashboardCards({
   cpuLoad, memoryLoad, totalMem, freeMem, ramGB, diskTotal, diskFree, diskUsedPercent,
-  cpuHistory, pingHistory, pingMs, pingOffline, showDisk = true,
+  cpuHistory, pingHistory, pingMs, pingOffline, showDisk = true, diskUnavailable = false, compact = false, unit = "GB",
 }) {
   return (
     <section className="space-y-2">
@@ -63,7 +63,7 @@ export default function DashboardCards({
         AO VIVO
       </h2>
 
-      <div className={showDisk ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5" : "grid grid-cols-1 md:grid-cols-3 gap-3.5"}>
+      <div className={compact ? "grid grid-cols-2 lg:grid-cols-4 gap-3.5" : showDisk ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5" : "grid grid-cols-1 md:grid-cols-3 gap-3.5"}>
         {/* Card 1: CPU */}
         <div className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-3.5 flex flex-col justify-between h-[116px]">
           <div className="flex items-center justify-between">
@@ -114,7 +114,7 @@ export default function DashboardCards({
             </div>
             <div className="text-[9.5px] font-mono text-[#696979]">
               {totalMem
-                ? `${((totalMem - (freeMem || 0)) / 1024 / 1024 / 1024).toFixed(1)} GB / ${ramGB} GB`
+                ? `${((totalMem - (freeMem || 0)) / 1024 / 1024 / 1024).toFixed(1)} ${unit} / ${ramGB} ${unit}`
                 : "Lendo..."}
             </div>
           </div>
@@ -144,7 +144,7 @@ export default function DashboardCards({
               />
             </div>
             <div className="text-[9.5px] font-mono text-[#696979]">
-              {diskTotal > 0 ? `${diskFree.toFixed(1)} GB livres de ${diskTotal.toFixed(1)} GB` : "Lendo disco..."}
+              {diskTotal > 0 ? `${diskFree.toFixed(1)} ${unit} livres de ${diskTotal.toFixed(1)} ${unit}` : diskUnavailable ? "Sem leitura" : "Lendo disco..."}
             </div>
           </div>
         </div>

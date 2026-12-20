@@ -11,7 +11,7 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Raul Otimização — Dashboard", "width": 1120, "height": 350, "minWidth": 720, "minHeight": 330 }],
+    "windows": [{ "title": "Raul Otimização — Dashboard", "width": 1120, "height": 790, "minWidth": 720, "minHeight": 480 }],
     "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'" }
   },
   "bundle": { "active": false, "icon": ["../resources/icon.ico"] }

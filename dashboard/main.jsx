@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Hardware, Diagnostic } from "./Hardware.jsx";
 import DashboardCards from "../src/components/DashboardCards.jsx";
 import "../src/styles.css";
 import "../src/mono.css";
@@ -7,6 +8,8 @@ import "../src/mono.css";
 const append = (series, value) => [...series.slice(-9), Math.round(value)];
 
 function Dashboard() {
+  const [activity, setActivity] = useState(null);
+  const storage = activity?.storage;
   const [info, setInfo] = useState(null);
   const [cpu, setCpu] = useState([]);
   const [network, setNetwork] = useState(null);
@@ -16,10 +19,24 @@ function Dashboard() {
   useEffect(() => {
     let stopped = false;
     let busy = false;
+    let readingActivity = false;
+    async function updateActivity() {
+      if (readingActivity) return;
+      readingActivity = true;
+      try {
+        const sample = await invoke("system_activity");
+        if (!stopped) setActivity(sample);
+      } catch {
+        if (!stopped) setActivity({});
+      } finally {
+        readingActivity = false;
+      }
+    }
     const invoke = window.__TAURI__?.core?.invoke;
     async function refresh() {
       if (stopped || document.hidden || busy) return;
       busy = true;
+      void updateActivity();
       try {
         await Promise.all([
           (async () => {
@@ -63,8 +80,14 @@ function Dashboard() {
         <span className="text-xs text-zinc-400">Dashboard · Prévia de leitura</span>
       </header>
       {error && <p role="alert">Não foi possível ler o sistema. Abra a prévia pelo Tauri.</p>}
-      <DashboardCards {...info} showDisk={false} ramGB={info ? (info.totalMem / 2 ** 30).toFixed(1) : ""}
+      <DashboardCards {...info} compact unit="GiB"
+        diskTotal={storage ? storage.total / 2 ** 30 : 0}
+        diskFree={storage ? storage.free / 2 ** 30 : 0}
+        diskUsedPercent={storage ? Math.round(100 * (1 - storage.free / storage.total)) : 0}
+        diskUnavailable={activity !== null && !storage} ramGB={info ? (info.totalMem / 2 ** 30).toFixed(1) : ""}
         cpuHistory={cpu} pingHistory={latency} pingMs={network?.latencyMs} pingOffline={network?.offline} />
+      <Hardware activity={activity} />
+      <Diagnostic />
       <p className="text-xs text-zinc-400">
         Atualização a cada 3,5 segundos. A CPU precisa de duas leituras.
         O ping mede a conexão TCP com 1.1.1.1 na porta 53. Uma falha pode ser específica desse destino.

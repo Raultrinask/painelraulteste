@@ -22,3 +22,10 @@ custom-protocol = ["tauri/custom-protocol"]
 name = "raul-dashboard"
 path = "src/main.rs"
 required-features = ["desktop"]
+
+[target.'cfg(windows)'.dependencies]
+wmi = "0.17"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
