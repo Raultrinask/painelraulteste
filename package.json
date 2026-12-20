@@ -6,10 +6,10 @@
   "author": "Raul Otimização",
   "license": "MIT",
   "scripts": {
-    "dev": "set ELECTRON_DEV=1&& concurrently \"node backend/src/server.js\" \"vite\" \"wait-on tcp:5173 && electron .\"",
+    "dev": "concurrently -k npm:dev:backend npm:dev:vite npm:dev:electron",
     "dev:backend": "node backend/src/server.js",
-    "dev:vite": "vite",
-    "dev:electron": "wait-on tcp:5173 && electron .",
+    "dev:vite": "vite --port 5173 --strictPort",
+    "dev:electron": "set ELECTRON_DEV=1&& wait-on http-get://localhost:5173 && electron .",
     "build": "vite build",
     "start": "electron .",
     "package": "vite build && electron-builder --win nsis --x64",
