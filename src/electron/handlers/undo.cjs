@@ -1,28 +1,29 @@
 ﻿const { restoreBackup } = require("./backup.cjs");
-const { getChangeLog } = require("./changeLog.cjs");
+const { getChangeLog, markReverted } = require("./changeLog.cjs");
 const { runPowerShell } = require("./_runner.cjs");
 const { getSnapshotDir } = require("./optimization.cjs");
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
-
-function getLogFilePath() {
-  try {
-    const { app } = require("electron");
-    if (app && typeof app.getPath === "function") {
-      return path.join(app.getPath("userData"), "change-log.json");
-    }
-  } catch (_) {}
-  return path.join(os.homedir(), "RaulNoLimits", "change-log.json");
-}
 
 module.exports.registerUndoHandlers = (ipcMain) => {
+  let reverting = false;
   ipcMain.handle("undo_change", async (_e, payload = {}) => {
+    if (reverting) return { ok: false, error: "Aguarde o término da reversão." };
+    reverting = true;
+    try {
+      return await undo(payload);
+    } catch (err) {
+      return { ok: false, error: err.message };
+    } finally {
+      reverting = false;
+    }
+  });
+
+  async function undo(payload) {
     const id = payload?.id;
     const log = await getChangeLog();
     const entry = log.find((e) => e.id === id);
     if (!entry) return { ok: false, error: "Entrada de alteração não encontrada." };
 
+    if (entry.reverted) return { ok: false, error: "Esta alteração já foi revertida." };
     let backupData = null;
     if (entry.backupFile) {
       try {
@@ -55,13 +56,19 @@ module.exports.registerUndoHandlers = (ipcMain) => {
       return { ok: false, error: "Este registro não possui snapshot reversível automatizado." };
     }
 
-    entry.reverted = true;
-    entry.revertedAt = new Date().toISOString();
-    const logFile = getLogFilePath();
-    await fs.promises.mkdir(path.dirname(logFile), { recursive: true });
-    await fs.promises.writeFile(logFile, JSON.stringify(log, null, 2), "utf8");
+    try {
+      await markReverted(id);
+    } catch (err) {
+      return { ok: true, reverted: true, warning: "Alteração revertida, mas o histórico não foi atualizado. " + err.message };
+    }
     return { ok: true, reverted: true };
-  });
+  }
 
-  ipcMain.handle("change_log:get", async () => ({ ok: true, log: await getChangeLog() }));
+  ipcMain.handle("change_log:get", async () => {
+    try {
+      return { ok: true, log: await getChangeLog() };
+    } catch (err) {
+      return { ok: false, log: [], error: err.message };
+    }
+  });
 };
