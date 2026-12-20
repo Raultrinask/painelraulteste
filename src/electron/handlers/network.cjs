@@ -671,6 +671,10 @@ module.exports = {
         return { ok: false, status: 0, error: errMsg };
       }
 
+      if (secondary && !isValidIPv4(secondary)) {
+        return { ok: false, status: 0, error: "Endereço DNS IPv4 secundário inválido." };
+      }
+
       // Validação estrita de IPv6 quando informado
       if ((primaryIpv6 && !isValidIPv6(primaryIpv6)) || (secondaryIpv6 && !isValidIPv6(secondaryIpv6))) {
         const errMsg = "Endereço DNS IPv6 inválido.";
@@ -721,34 +725,45 @@ module.exports = {
         $appliedCheck = @(Get-DnsClientServerAddress -InterfaceIndex ${ifIndex} -AddressFamily IPv4 -ErrorAction SilentlyContinue |
           ForEach-Object { $_.ServerAddresses } | Where-Object { $_ })
 
+        $appliedV6 = @(Get-DnsClientServerAddress -InterfaceIndex ${ifIndex} -AddressFamily IPv6 -ErrorAction SilentlyContinue |
+          ForEach-Object { $_.ServerAddresses } | Where-Object { $_ })
         [PSCustomObject]@{
           ok = $true
+          appliedServersIpv6 = @($appliedV6)
           adapterName = [string]$adapter.Name
           ifIndex = [int]${ifIndex}
           appliedServers = @($appliedCheck)
         } | ConvertTo-Json -Compress
       `;
         const stdout = await executePowerShellScriptSafe(psScript);
-        const result = JSON.parse(String(stdout || "{}").trim());
+        let result;
+        try {
+          result = JSON.parse(stdout);
+        } catch {
+          result = null;
+        }
+        const appliedServers = Array.isArray(result?.appliedServers) ? result.appliedServers : [];
+        const appliedV6 = Array.isArray(result?.appliedServersIpv6) ? result.appliedServersIpv6 : [];
+        const matches4 = appliedServers.length === serversToApply.length &&
+          serversToApply.every((ip, i) => ip === appliedServers[i]);
+        // O Windows pode abreviar grupos de zeros nos endereços IPv6.
+        const matches6 = !ipv6ServersToApply.length || (appliedV6.length === ipv6ServersToApply.length &&
+          ipv6ServersToApply.every((ip, i) => isValidIPv6(appliedV6[i]) &&
+            new URL(`http://[${ip}]/`).hostname === new URL(`http://[${appliedV6[i]}]/`).hostname));
 
-        const appliedServers = Array.isArray(result.appliedServers) ? result.appliedServers : [];
-
-        // COMPARAÇÃO ESTRITA: Confirma se os servidores aplicados no Windows conferem com os solicitados
-        const primaryMatches = appliedServers[0] === serversToApply[0];
-        const secondaryMatches = serversToApply.length < 2 || appliedServers[1] === serversToApply[1];
-        const isMatched = primaryMatches && secondaryMatches;
-
-        if (!isMatched) {
-          const divErrMsg = `Divergência detectada no Windows: foram solicitados [${serversToApply.join(", ")}], mas o Windows reportou [${appliedServers.join(", ")}].`;
+        if (result?.ok !== true || !matches4 || !matches6) {
+          const requested = [...serversToApply, ...ipv6ServersToApply];
+          const observed = [...appliedServers, ...appliedV6];
+          const divErrMsg = `Não foi possível confirmar o DNS. Solicitado [${requested.join(", ")}], informado pelo Windows [${observed.join(", ")}].`;
           writeDnsAuditLog({
             status: 0,
             timestamp: new Date().toISOString(),
             providerId: provId || "unknown",
             providerName,
-            requestedServers: serversToApply,
+            requestedServers: requested,
             ifIndex,
-            adapterName: result.adapterName,
-            appliedServers,
+            adapterName: result?.adapterName,
+            appliedServers: observed,
             resolutionOk: false,
             errorMessage: divErrMsg,
             durationMs: Math.round(performance.now() - startTime)
@@ -761,8 +776,9 @@ module.exports = {
             ok: false,
             status: 0,
             divergence: true,
-            appliedServers,
-            requestedServers: serversToApply,
+            rolledBack: true,
+            appliedServers: observed,
+            requestedServers: requested,
             error: `${divErrMsg} A configuração anterior foi restaurada automaticamente para segurança.`
           };
         }
@@ -933,6 +949,9 @@ module.exports = {
         } catch (_) {}
 
         const res = JSON.parse(String(stdout || "{}").trim());
+        if (res?.ok !== true || res.mode !== mode || !Array.isArray(res.appliedServers)) {
+          throw Error("O Windows não confirmou a restauração do DNS. Verifique a configuração do adaptador.");
+        }
 
         writeDnsAuditLog({
           status: 1,
