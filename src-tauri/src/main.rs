@@ -95,9 +95,47 @@ async fn network_sample(
     .map_err(|e| e.to_string())?
 }
 
+use raul_dashboard::cleanup::{catalog, Cleaner};
+use serde_json::Value;
+type SharedCleaner = Arc<Cleaner>;
+#[tauri::command]
+fn cleanup_list() -> Value {
+    catalog()
+}
+#[tauri::command]
+fn cleanup_cancel(state: tauri::State<'_, SharedCleaner>) {
+    state.cancel();
+}
+#[tauri::command]
+async fn cleanup_scan(state: tauri::State<'_, SharedCleaner>) -> Result<Value, String> {
+    let cleaner = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || cleaner.scan())
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn cleanup_run(
+    state: tauri::State<'_, SharedCleaner>,
+    scan_id: String,
+    selected: Vec<String>,
+    progress: tauri::ipc::Channel<Value>,
+) -> Result<Value, String> {
+    let cleaner = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        cleaner.run(&scan_id, &selected, |event| {
+            if progress.send(event).is_err() {
+                cleaner.cancel();
+            }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Shared::default())
+        .manage(SharedCleaner::default())
         .manage(SharedNetwork::default())
         .invoke_handler(tauri::generate_handler![
             system_info,
@@ -106,7 +144,11 @@ fn main() {
             system_activity,
             diagnostic_run,
             network_history,
-            network_sample
+            network_sample,
+            cleanup_list,
+            cleanup_cancel,
+            cleanup_scan,
+            cleanup_run
         ])
         .run(tauri::generate_context!())
         .expect("Falha ao iniciar o Dashboard");

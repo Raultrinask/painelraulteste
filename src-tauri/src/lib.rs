@@ -1,3 +1,4 @@
+pub mod cleanup;
 pub mod dashboard;
 pub mod network;
 use serde::Serialize;

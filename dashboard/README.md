@@ -1,6 +1,6 @@
 # Dashboard experimental em Tauri 2
 
-A prévia compartilha os cartões React, gráficos, estilos e indicadores de uso com o Dashboard Electron. O processo Rust disponibiliza sete comandos de consulta e monitoramento. A versão Electron continua disponível com `npm run dev`. Não há migração de contas, permissões, arquivos do usuário ou operações de manutenção nesta etapa.
+A prévia compartilha os componentes React e os estilos do painel Electron. O Dashboard oferece consultas e monitoramento. A aba Limpeza pode excluir arquivos permanentemente no Windows. A versão Electron continua disponível com `npm run dev`. Contas e permissões comerciais continuam fora desta prévia.
 
 ## Executar no Windows x64
 
@@ -101,3 +101,33 @@ Custo em microssegundos para resumir uma janela sintética de 30 leituras em Lin
 | 3 | 4,8846 | 1,1782 | 7,4768 | 1,3520 |
 
 O cálculo isolado não mede o tempo para receber respostas, o consumo total de CPU ou RAM, nem o custo das APIs do Windows. Para validar em Windows, rode os testes Rust incluindo o teste local ICMP, compare a mesma região nas duas versões e confira as mudanças entre Wi-Fi, Ethernet e VPN, a suspensão da janela e a persistência do histórico após reiniciar. A validação em Linux incluiu verificação de compilação para Windows x64 e interface com dados simulados.
+
+## Limpeza de arquivos no Windows
+
+Use **Limpeza → Escanear tudo**, revise as categorias, marque os itens e confirme a lista. A tela compartilha o componente React do Electron. A análise cobre 19 tarefas de sistema, navegadores, aplicativos, jogos, Lixeira e diagnóstico. Os perfis não marcam arquivos automaticamente. O cache de shaders exige seleção manual e fica fora do perfil Profunda.
+
+- O processo Rust mantém os caminhos da análise em memória e recebe apenas o identificador da análise e as tarefas selecionadas. Uma nova análise substitui a anterior. Não há execução de PowerShell neste módulo do Tauri.
+- O painel verifica identidade, tamanho e data de modificação antes de remover cada arquivo. Ignora links e pontos de nova análise. Arquivos em uso ou sem permissão podem ficar pendentes. Consulte o registro e repita a análise após uma execução parcial.
+- A exclusão é permanente. Cancelar interrompe o trabalho restante entre operações. A análise aceita até 250 mil entradas e 180 segundos. A execução verifica o limite de 300 segundos entre operações.
+- A Lixeira é global para todas as unidades. O painel compara quantidade e tamanho antes de solicitar o esvaziamento ao Windows com confirmação nativa. Essa comparação não identifica individualmente cada item da Lixeira.
+- A tarefa Windows Update tenta parar temporariamente os serviços Windows Update e BITS e reiniciar os que interrompeu. Não há elevação automática. Evite executar durante atualizações e verifique o registro após a conclusão.
+- Para validar no Windows, use uma máquina virtual descartável com instantâneo. Teste primeiro sem privilégios administrativos. Confira arquivos bloqueados, junções, cancelamento, confirmação da Lixeira e estado dos serviços antes e depois.
+
+### Medição isolada da limpeza
+
+No Linux x64, cada rodada criou 30 pastas com 40 arquivos de 1 KiB em cada uma. A criação ficou fora da medição. Após um aquecimento, foram medidas nove rodadas de análise, remoção e nova análise. Cada rodada verificou a remoção dos 1.200 arquivos e a pasta vazia.
+
+| Implementação | Mediana | Mínimo | Máximo |
+| --- | ---: | ---: | ---: |
+| Electron 31.3.1 em modo Node, safeCleanTempDir | 99,80 ms | 88,85 ms | 110,01 ms |
+| Rust release, rotina de teste Unix | 7,40 ms | 6,68 ms | 8,12 ms |
+
+O auxiliar de temporários do Electron usa operações assíncronas de arquivo. O teste Rust usa operações síncronas em uma pasta isolada. O resultado não mede o fluxo PowerShell da tela Electron, as APIs do Windows, a interface, o consumo de memória ou o tempo total do aplicativo. A limpeza real no Tauri está disponível apenas no Windows.
+
+Para reproduzir no Linux, execute na raiz do projeto com as dependências instaladas.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features
+cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features cleanup::tests::benchmark -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/cleanup-bench.cjs
+```

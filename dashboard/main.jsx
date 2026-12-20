@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Hardware, Diagnostic } from "./Hardware.jsx";
+import Cleanup from "../src/pages/Cleanup.jsx";
+import { cleanupApi } from "./cleanupApi.js";
 import Connection from "./Connection.jsx";
 import DashboardCards from "../src/components/DashboardCards.jsx";
 import "../src/styles.css";
@@ -8,7 +10,7 @@ import "../src/mono.css";
 
 const append = (series, value) => [...series.slice(-9), Math.round(value)];
 
-function Dashboard() {
+function Dashboard({ active }) {
   const [activity, setActivity] = useState(null);
   const storage = activity?.storage;
   const [info, setInfo] = useState(null);
@@ -18,6 +20,7 @@ function Dashboard() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (!active) return;
     let stopped = false;
     let busy = false;
     let readingActivity = false;
@@ -72,7 +75,7 @@ function Dashboard() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, []);
+  }, [active]);
 
   return (
     <main className="home-dashboard w-full h-full overflow-auto space-y-3.5 p-6 text-white">
@@ -98,4 +101,25 @@ function Dashboard() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<Dashboard />);
+function App() {
+  const [cleaning, setCleaning] = useState(false);
+  const [visited, setVisited] = useState(false);
+  return (
+    <div className="flex flex-col h-full text-white">
+      <nav className="flex gap-2 px-6 pt-3" aria-label="Seções">
+        <button className={cleaning ? "btn-ghost" : "btn-primary"} aria-pressed={!cleaning}
+          onClick={() => setCleaning(false)}>Dashboard</button>
+        <button className={cleaning ? "btn-primary" : "btn-ghost"} aria-pressed={cleaning}
+          onClick={() => { setVisited(true); setCleaning(true); }}>Limpeza</button>
+      </nav>
+      <div className="flex-1 min-h-0">
+        <div hidden={cleaning} className="h-full"><Dashboard active={!cleaning} /></div>
+        {visited && <div hidden={!cleaning} className="h-full overflow-auto p-6">
+          <Cleanup api={cleanupApi} />
+        </div>}
+      </div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);

@@ -181,7 +181,7 @@ function summarize(items) {
     totalBytes: items.reduce((sum, item) => sum + item.bytes, 0) };
 }
 
-export default function Cleanup() {
+export default function Cleanup({ api = window.api } = {}) {
 
   const scanData = useSystemStore((state) => state.scanData || {});
   const setScanData = useSystemStore((state) => state.setScanData);
@@ -218,7 +218,7 @@ export default function Cleanup() {
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
-    if (!window.api) {
+    if (!api) {
       setError("API indisponível");
       return;
     }
@@ -229,7 +229,7 @@ export default function Cleanup() {
       .getState()
       .fetchCachedResource(
         "cleanup:list",
-        () => window.api.invoke("cleanup:list"),
+        () => api.invoke("cleanup:list"),
         { ttlMs: 10 * 60_000 }
       )
       .then((resp) => {
@@ -253,12 +253,12 @@ export default function Cleanup() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [api]);
 
   useEffect(() => {
-    if (!window.api) return;
+    if (!api) return;
 
-    const off = window.api.on("cleanup:run:progress", (p) => {
+    const off = api.on("cleanup:run:progress", (p) => {
       if (!p) return;
 
       if (p.phase === "task:start") {
@@ -283,7 +283,12 @@ export default function Cleanup() {
           setScanData(prev => Object.fromEntries(Object.entries(prev).map(([key, group]) =>
             [key, summarize(group.items.filter(item => !done.has(item.taskId)))])));
           const failed = p.results.filter((result) => !result.ok);
-          if (failed.length) setError(`${p.results.length - failed.length} tarefa(s) concluída(s), ${failed.length} com falha: ${failed.map((result) => result.label || result.id).join(", ")}`);
+          if (api.cancel && failed.length) {
+            setScanData({});
+            setSelected(new Set());
+            setScanFailed(true);
+            setError("Limpeza parcial. Consulte o registro e escaneie novamente.");
+          } else if (failed.length) setError(`${p.results.length - failed.length} tarefa(s) concluída(s), ${failed.length} com falha: ${failed.map((result) => result.label || result.id).join(", ")}`);
         }
       }
     });
@@ -291,7 +296,7 @@ export default function Cleanup() {
     return () => {
       if (typeof off === "function") off();
     };
-  }, []);
+  }, [api]);
 
   const isCustomSelection = useMemo(() => {
     const currentPreset = new Set(byLevel[level] || []);
@@ -370,7 +375,7 @@ const selectedBytes = useMemo(() => {
     setScanData({});
     setSearchQuery("");
     try {
-      const result = await window.api.invoke("cleanup:scan", { category: "complete" });
+      const result = await api.invoke("cleanup:scan", { category: "complete" });
       if (!result?.ok || !Array.isArray(result.items)) {
         throw new Error(result?.error || "Resposta de análise inválida.");
       }
@@ -379,9 +384,10 @@ const selectedBytes = useMemo(() => {
         grouped[id] = summarize(result.items.filter(item => item.category === id));
       }
       setScanData(grouped);
+      if (result.skipped) setError(`${result.skipped} entrada(s) ignorada(s) durante a análise.`);
     } catch (err) {
       setScanFailed(true);
-      setError(err?.message || "Falha na análise.");
+      setError(err?.message || String(err || "Falha na análise."));
     } finally {
       setScanning(false);
     }
@@ -393,6 +399,7 @@ const selectedBytes = useMemo(() => {
   };
 
   function toggle(id) {
+    if (running) return;
     setSelected((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
@@ -405,7 +412,7 @@ const selectedBytes = useMemo(() => {
   };
 
   function run() {
-    if (!window.api) return;
+    if (!api) return;
     if (selected.size === 0) {
       setError("Selecione pelo menos um item para executar a limpeza.");
       return;
@@ -424,7 +431,7 @@ const selectedBytes = useMemo(() => {
     setError(null);
 
     try {
-      const r = await window.api.invoke("cleanup:run", {
+      const r = await api.invoke("cleanup:run", {
         level,
         selected: selectedIds,
       });
@@ -435,14 +442,24 @@ const selectedBytes = useMemo(() => {
       }
     } catch (err) {
       const msg = err?.message || String(err);
-      setError("Falha ao executar: " + msg);
+      if (api.cancel) {
+        setScanData({});
+        setSelected(new Set());
+        setScanFailed(true);
+        setError(msg + " Arquivos já removidos não serão restaurados. Escaneie novamente.");
+      } else setError("Falha ao executar: " + msg);
       console.error("cleanup:run falhou:", err);
       setRunning(false);
     }
   }
 
+  const cancelButton = api?.cancel && (
+    <button className="btn-ghost" onClick={() => api.cancel().catch(err => setError(String(err)))}>
+      Cancelar operação
+    </button>
+  );
   if (scanning) {
-    return <TabLoading title="Escaneando todas as áreas" message="Verificando sistema, navegadores, aplicativos, jogos, lixeira e caches de GPU…" />;
+    return <TabLoading title="Escaneando todas as áreas" message="Verificando sistema, navegadores, aplicativos, jogos, lixeira e caches de GPU…">{cancelButton}</TabLoading>;
   }
 
   const scanButton = (
@@ -687,7 +704,7 @@ const selectedBytes = useMemo(() => {
 
                   <div className="cleanup-list-controls">
                     <button
-                      className="btn-ghost cleanup-small-button"
+                      className="btn-ghost cleanup-small-button" disabled={running}
                       onClick={() => {
                         setSelected((prev) => {
                           const next = new Set(prev);
@@ -701,7 +718,7 @@ const selectedBytes = useMemo(() => {
                       Marcar encontrados
                     </button>
                     <button
-                      className="btn-ghost cleanup-small-button"
+                      className="btn-ghost cleanup-small-button" disabled={running}
                       onClick={() => setSelected(new Set())}
                     >
                       Desmarcar
@@ -823,6 +840,7 @@ const selectedBytes = useMemo(() => {
         </div>
 
         <div className="cleanup-action-buttons">
+          {running && cancelButton}
           <button
             className="btn-ghost"
             onClick={() => setSelected(new Set())}
@@ -934,6 +952,11 @@ const selectedBytes = useMemo(() => {
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-lg font-bold text-white">Confirmar Limpeza</h3>
+                  {api.cancel && <p className="mt-2 text-xs text-amber-300">
+                    A exclusão é permanente. Cancelar interrompe apenas o trabalho restante.
+                    {selected.has("recycle_bin") && " A Lixeira inteira de todas as unidades será esvaziada, inclusive itens adicionados até a confirmação do Windows."}
+                    {selected.has("windows_update") && " O painel tentará parar temporariamente o Windows Update e o BITS e reiniciá-los ao concluir."}
+                  </p>}
                   {selected.has("gpu_cache") && <p className="mt-2 text-xs text-amber-300">Os shaders serão recompilados nos próximos jogos, o que pode causar engasgos temporários.</p>}
                   <p className="mt-0.5 text-xs text-slate-400">
                     Verifique os itens selecionados abaixo que serão removidos do sistema.

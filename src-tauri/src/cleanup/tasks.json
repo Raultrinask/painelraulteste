@@ -1,0 +1,228 @@
+[
+  {
+    "id": "temp_user",
+    "taskId": "temp_user",
+    "label": "Temp do usuário (%TEMP%)",
+    "category": "sistema",
+    "risk": "baixo",
+    "level": "leve",
+    "paths": [
+      "local/Temp"
+    ]
+  },
+  {
+    "id": "temp_windows",
+    "taskId": "temp_windows",
+    "label": "Temp do Windows",
+    "category": "sistema",
+    "risk": "baixo",
+    "level": "leve",
+    "paths": [
+      "windows/Temp"
+    ]
+  },
+  {
+    "id": "thumbnails",
+    "taskId": "thumbnail_cache",
+    "label": "Cache de miniaturas (Explorer)",
+    "category": "sistema",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/Microsoft/Windows/Explorer"
+    ]
+  },
+  {
+    "id": "recent_files",
+    "taskId": "recent_files",
+    "label": "Atalhos de arquivos recentes (.lnk)",
+    "category": "sistema",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "roaming/Microsoft/Windows/Recent"
+    ]
+  },
+  {
+    "id": "error_reports",
+    "taskId": "error_reports",
+    "label": "Relatórios de erros (WER)",
+    "category": "sistema",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/Microsoft/Windows/WER",
+      "program/Microsoft/Windows/WER"
+    ]
+  },
+  {
+    "id": "win_update",
+    "taskId": "windows_update",
+    "label": "Cache do Windows Update",
+    "category": "sistema",
+    "risk": "medio",
+    "level": "media",
+    "paths": [
+      "windows/SoftwareDistribution/Download"
+    ]
+  },
+  {
+    "id": "delivery_optim",
+    "taskId": "delivery_optim",
+    "label": "Delivery Optimization",
+    "category": "sistema",
+    "risk": "medio",
+    "level": "profunda",
+    "paths": [
+      "windows/SoftwareDistribution/DeliveryOptimization"
+    ]
+  },
+  {
+    "id": "chrome_cache",
+    "taskId": "browser_chrome_cache",
+    "label": "Google Chrome — Cache (todos os perfis)",
+    "category": "navegadores",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/Google/Chrome/User Data/*/Cache",
+      "local/Google/Chrome/User Data/*/Code Cache"
+    ]
+  },
+  {
+    "id": "edge_cache",
+    "taskId": "browser_edge_cache",
+    "label": "Microsoft Edge — Cache (todos os perfis)",
+    "category": "navegadores",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/Microsoft/Edge/User Data/*/Cache",
+      "local/Microsoft/Edge/User Data/*/Code Cache"
+    ]
+  },
+  {
+    "id": "firefox_cache",
+    "taskId": "browser_firefox_cache",
+    "label": "Mozilla Firefox — Cache (todos os perfis)",
+    "category": "navegadores",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/Mozilla/Firefox/Profiles/*/cache2",
+      "roaming/Mozilla/Firefox/Profiles/*/startupCache"
+    ]
+  },
+  {
+    "id": "brave_cache",
+    "taskId": "browser_brave_cache",
+    "label": "Brave — Cache",
+    "category": "navegadores",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/BraveSoftware/Brave-Browser/User Data/*/Cache",
+      "local/BraveSoftware/Brave-Browser/User Data/*/Code Cache"
+    ]
+  },
+  {
+    "id": "opera_cache",
+    "taskId": "browser_opera_cache",
+    "label": "Opera — Cache",
+    "category": "navegadores",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "roaming/Opera Software/Opera Stable/Cache",
+      "roaming/Opera Software/Opera Stable/Code Cache"
+    ]
+  },
+  {
+    "id": "discord_cache",
+    "taskId": "app_discord_cache",
+    "label": "Discord — Cache",
+    "category": "aplicativos",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "roaming/discord/Cache",
+      "roaming/discord/Code Cache",
+      "roaming/discord/GPUCache"
+    ]
+  },
+  {
+    "id": "discord_ptb_cache",
+    "taskId": "app_discord_ptb_cache",
+    "label": "Discord PTB — Cache",
+    "category": "aplicativos",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "roaming/discordptb/Cache",
+      "roaming/discordptb/Code Cache"
+    ]
+  },
+  {
+    "id": "teams_cache",
+    "taskId": "app_teams_cache",
+    "label": "Microsoft Teams — Cache",
+    "category": "aplicativos",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "roaming/Microsoft/Teams/Cache",
+      "roaming/Microsoft/Teams/GPUCache"
+    ]
+  },
+  {
+    "id": "steam_htmlcache",
+    "taskId": "app_steam_cache",
+    "label": "Steam — Cache Web/HTML",
+    "category": "gaming",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/Steam/htmlcache",
+      "steam/appcache/httpcache"
+    ]
+  },
+  {
+    "id": "epic_webcache",
+    "taskId": "app_epic_cache",
+    "label": "Epic Games Launcher — Web Cache",
+    "category": "gaming",
+    "risk": "baixo",
+    "level": "media",
+    "paths": [
+      "local/EpicGamesLauncher/Saved/webcache",
+      "local/EpicGamesLauncher/Saved/webcache_*"
+    ]
+  },
+  {
+    "id": "gpu_cache",
+    "taskId": "gpu_cache",
+    "label": "Shaders DirectX, NVIDIA e AMD",
+    "category": "troubleshooting",
+    "risk": "medio",
+    "level": "troubleshooting",
+    "paths": [
+      "local/D3DSCache",
+      "local/NVIDIA/DXCache",
+      "local/NVIDIA/GLCache",
+      "roaming/NVIDIA/ComputeCache",
+      "roaming/AMD/ComputeCache",
+      "local/AMD/DxcCache",
+      "local/AMD/GLCache",
+      "local/AMD/Vkcache"
+    ]
+  },
+  {
+    "id": "recycle_bin",
+    "taskId": "recycle_bin",
+    "label": "Lixeira do Windows",
+    "category": "lixeira",
+    "risk": "medio",
+    "level": "leve",
+    "paths": []
+  }
+]
