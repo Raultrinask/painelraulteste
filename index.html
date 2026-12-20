@@ -10,121 +10,88 @@
     <title>Raul Otimização — Performance System</title>
     <script src="./theme-init.js"></script>
     <style>
-      #boot-splash {
-        position: fixed;
-        inset: 0;
-        z-index: 99999;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #090909;
-        color: #f5f5f5;
-        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-        transition: opacity 180ms ease-out;
-        will-change: opacity;
+      /* Logo animada: usada aqui na abertura e por TabLoading.jsx em todas as abas.
+         As letras vêm de src/components/raulMark.mjs. Só transform e opacity se movem. */
+      :root { --rl-bg: #0b0b0c; --rl-fg: #f4f4f2; --rl-dim: #a3a3a3; --sem-brand: #ff2d3d; }
+      html[data-theme="light"] { --rl-bg: #f4f4f2; --rl-fg: #0b0b0c; --rl-dim: #565656; }
+      .rl-ink { fill: var(--rl-fg); }
+      .rl-paper { fill: var(--rl-bg); }
+      .rl-red { fill: var(--sem-brand); }
+      .rl-mark { position: relative; display: block; flex-shrink: 0; width: var(--rl-w, 300px); aspect-ratio: 236 / 60; transform: skewX(-12deg); }
+      .rl-mark > i { position: absolute; display: block; }
+      .rl-mark svg { display: block; width: 100%; height: 100%; }
+      .rl-streak { left: -14%; top: 32.6%; width: 46%; height: 4%; opacity: 0; background-image: linear-gradient(90deg, transparent, var(--sem-brand)); }
+
+      .rl-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; width: 100%; overflow: hidden; padding: 32px 24px; text-align: center; color: var(--rl-fg); }
+      .rl-stage > * { position: relative; }
+      .rl-stage > .rl-lines { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mask-image: radial-gradient(ellipse closest-side at center, transparent 34%, #000 66%, transparent 100%); }
+      .rl-lines > i { position: absolute; inset: 0 -140px; opacity: .07; background-image: repeating-linear-gradient(102deg, transparent 0 46px, currentColor 46px 64px); }
+      .rl-copy h2, .rl-copy p { margin: 0; }
+      .rl-copy h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+      .rl-copy p { margin-top: 5px; max-width: 460px; font-size: 13px; line-height: 1.5; color: var(--rl-dim); }
+      .rl-tag { margin: -8px 0 0; font-size: 13px; font-weight: 500; letter-spacing: .62em; text-indent: .62em; }
+      .rl-bar { display: flex; gap: 5px; transform: skewX(-12deg); }
+      .rl-bar > i { width: 14px; height: 6px; background-color: var(--rl-fg); opacity: .16; }
+      .rl-bar > i:last-child { background-color: var(--sem-brand); }
+      .rl-compact { --rl-w: 190px; gap: 18px; }
+      .rl-compact .rl-copy h2 { font-size: 15px; }
+
+      .rl-live .rl-mark > i, .rl-live .rl-bar > i { will-change: transform, opacity; }
+      .rl-live .rl-t { animation: rlTop 2.8s cubic-bezier(.16,.84,.3,1) calc(var(--rl-t, 0ms) + var(--i) * 55ms) infinite backwards; }
+      .rl-live .rl-b { animation: rlBottom 2.8s cubic-bezier(.16,.84,.3,1) calc(var(--rl-t, 0ms) + var(--i) * 55ms) infinite backwards; }
+      .rl-live .rl-tri { transform-origin: 50% 100%; animation: rlTri 2.8s ease-out var(--rl-t, 0ms) infinite backwards; }
+      .rl-live .rl-streak { animation: rlStreak 2.8s linear var(--rl-t, 0ms) infinite backwards; }
+      .rl-live .rl-bar > i { animation: rlBlock 1.4s ease-out calc(var(--rl-t, 0ms) + var(--i) * 70ms) infinite backwards; }
+      .rl-live .rl-lines > i { animation: rlLines 1.8s linear var(--rl-t, 0ms) infinite; will-change: transform; }
+      @keyframes rlTop {
+        0% { transform: translateX(-120%); opacity: 0; }
+        16%, 84% { transform: none; opacity: 1; }
+        100% { transform: translateX(120%); opacity: 0; }
       }
-      html[data-theme="light"] #boot-splash {
-        background: #f6f6f6;
-        color: #171717;
+      @keyframes rlBottom {
+        0% { transform: translateX(120%); opacity: 0; }
+        16%, 84% { transform: none; opacity: 1; }
+        100% { transform: translateX(-120%); opacity: 0; }
       }
-      #boot-splash.boot-splash-hidden {
-        opacity: 0;
-        pointer-events: none;
+      @keyframes rlTri {
+        0%, 13% { transform: scale(0); opacity: 0; }
+        21% { transform: scale(1.5); opacity: 1; }
+        27%, 46% { transform: none; opacity: 1; }
+        52% { transform: scale(1.28); }
+        60%, 84% { transform: none; opacity: 1; }
+        94%, 100% { transform: scale(0); opacity: 0; }
       }
-      .boot-card {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-        gap: 14px;
-        padding: 30px 36px;
-        border-radius: 20px;
-        border: 1px solid rgba(155, 155, 155, 0.22);
-        background: #141414;
-        min-width: 310px;
-        max-width: 90vw;
+      @keyframes rlStreak {
+        0%, 16% { transform: translateX(-60%); opacity: 0; }
+        20% { opacity: 1; }
+        38% { transform: translateX(205%); opacity: 1; }
+        42%, 54% { transform: translateX(240%); opacity: 0; }
+        54.1% { transform: translateX(-60%); opacity: 0; }
+        58% { opacity: 1; }
+        76% { transform: translateX(205%); opacity: 1; }
+        80%, 100% { transform: translateX(240%); opacity: 0; }
       }
-      html[data-theme="light"] .boot-card {
-        background: #ffffff;
-        border-color: #d8d8d8;
-        box-shadow: none;
+      @keyframes rlBlock {
+        0% { opacity: .16; transform: scaleY(1); }
+        12% { opacity: 1; transform: scaleY(1.5); }
+        60%, 100% { opacity: .16; transform: scaleY(1); }
       }
-      .boot-spinner-wrap {
-        position: relative;
-        width: 52px;
-        height: 52px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .boot-spinner-ring {
-        position: absolute;
-        inset: 0;
-        border-radius: 9999px;
-        border: 2.5px solid rgba(155, 155, 155, 0.18);
-        border-top-color: #eeeeee;
-        animation: raulBootSpin 0.9s linear infinite;
-      }
-      .boot-title {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-      }
-      .boot-subtitle {
-        margin: 0;
-        font-size: 12.5px;
-        color: #bcbcbc;
-      }
-      html[data-theme="light"] .boot-subtitle {
-        color: #565656;
-      }
-      .boot-bar-track {
-        width: 190px;
-        height: 4px;
-        border-radius: 9999px;
-        background: rgba(155, 155, 155, 0.16);
-        overflow: hidden;
-      }
-      .boot-bar-fill {
-        width: 42%;
-        height: 100%;
-        border-radius: 9999px;
-        background: currentColor;
-        animation: raulBootSweep 1.25s ease-in-out infinite;
-        will-change: transform;
-      }
-      @keyframes raulBootSpin {
-        to { transform: rotate(360deg); }
-      }
-      @keyframes raulBootSweep {
-        0% { transform: translateX(-110%); }
-        100% { transform: translateX(260%); }
-      }
-      html.reduce-motion .boot-spinner-ring,
-      html.reduce-motion .boot-bar-fill {
-        animation: none;
-      }
+      @keyframes rlLines { to { transform: translateX(65.43px); } }
+      /* Segue a opção "reduzir movimento" do painel. O ajuste do Windows não vale aqui porque
+         otimizações de desempenho costumam desligá-lo, e a tela pareceria travada. */
+      html.reduce-motion .rl-live * { animation: none !important; }
+
+      #boot-splash { position: fixed; inset: 0; z-index: 99999; background-color: var(--rl-bg); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; transition: opacity 180ms ease-out; --rl-w: min(420px, 60vw); }
+      #boot-splash.boot-splash-hidden { opacity: 0; pointer-events: none; }
     </style>
   </head>
   <body class="m-0 p-0 overflow-hidden select-none">
-    <div id="boot-splash" role="status" aria-live="polite" aria-label="Inicializando painel">
-      <div class="boot-card">
-        <div class="boot-spinner-wrap" aria-hidden="true">
-          <div class="boot-spinner-ring"></div>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eeeeee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
-            <path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.2V21" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="boot-title">Raul Otimização</h1>
-          <p id="boot-splash-status" class="boot-subtitle">Preparando e otimizando o painel...</p>
-        </div>
-        <div class="boot-bar-track" aria-hidden="true">
-          <div class="boot-bar-fill"></div>
-        </div>
-      </div>
+    <div id="boot-splash" class="rl-stage rl-live" role="status" aria-live="polite" aria-label="Inicializando painel">
+      <div class="rl-lines" aria-hidden="true"><i></i></div>
+      <div class="rl-mark" aria-hidden="true"><!--raul-mark--></div>
+      <p class="rl-tag">OTIMIZAÇÃO</p>
+      <div class="rl-copy"><p id="boot-splash-status">Preparando o painel...</p></div>
+      <div class="rl-bar" aria-hidden="true"><!--raul-bar--></div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>

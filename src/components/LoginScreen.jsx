@@ -5,7 +5,7 @@
 
 import React, { useState } from "react";
 import { ShieldCheck, ArrowRight, Globe, ExternalLink, AlertCircle, RefreshCw, X } from "lucide-react";
-import RaulLogo from "./RaulLogo.jsx";
+import { RaulWordmark } from "./RaulLogo.jsx";
 import { useAuthStore } from "../store/authStore.js";
 import { BRANDING } from "../config/branding.js";
 
@@ -46,9 +46,7 @@ export default function LoginScreen() {
         <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[var(--accent-primary)]/70 to-transparent" />
 
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border-color)] bg-[var(--surface-secondary)] shadow-sm">
-            <RaulLogo size={36} />
-          </div>
+          <RaulWordmark width={168} />
 
           <h1 className="mt-4 text-xl sm:text-2xl font-black tracking-tight text-[var(--text-primary)]">
             Entre na sua conta Raul Otimização

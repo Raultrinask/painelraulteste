@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { MARK_HTML, STREAK_HTML, BAR_HTML } from './src/components/raulMark.mjs';
 
 // Lê a versão do package.json e gera um Build ID estável
 // (hash do version + productName — NÃO aleatório a cada build)
@@ -15,7 +16,14 @@ const BUILD_ID = 'RO-' + crypto
   .toUpperCase();
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'raul-mark',
+    // A tela de abertura aparece antes do React, então a logo entra já no HTML.
+    transformIndexHtml: {
+      order: 'pre',
+      handler: html => html.replace('<!--raul-mark-->', MARK_HTML + STREAK_HTML).replace('<!--raul-bar-->', BAR_HTML),
+    },
+  }],
   base: './', // Essencial para o Electron carregar os arquivos locais
   server: {
     watch: {

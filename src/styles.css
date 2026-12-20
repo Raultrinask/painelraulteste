@@ -112,30 +112,6 @@ a,
   animation: none;
 }
 
-.tab-loading-ring {
-  animation: tabLoadingSpin 0.9s linear infinite;
-  will-change: transform;
-}
-
-.tab-loading-bar {
-  animation: tabLoadingSweep 1.25s ease-in-out infinite;
-  will-change: transform;
-}
-
-@keyframes tabLoadingSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes tabLoadingSweep {
-  0% {
-    transform: translateX(-110%);
-  }
-  100% {
-    transform: translateX(260%);
-  }
-}
 
 
 html.reduce-motion *,
@@ -394,7 +370,8 @@ button {
 
 /* Desativa animações pesadas quando o usuário prefere reduzir movimento */
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* A tela de carregamento segue só a opção do painel (ver index.html). */
+  *:not(.rl-live *),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;

@@ -1,6 +1,6 @@
 {
   "name": "painel-otimizador-windows",
-  "version": "7.6.5",
+  "version": "7.6.6",
   "description": "Raul Otimização — Painel profissional de limpeza, otimização e manutenção do Windows",
   "main": "src/electron/main.cjs",
   "author": "Raul Otimização",

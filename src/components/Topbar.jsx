@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Ticket, CloudDownload, User, ExternalLink, Check, Sun, Moon, Laptop, LogOut, Search } from "lucide-react";
-import RaulLogo from "./RaulLogo.jsx";
+import { RaulLogo, RaulWordmark } from "./RaulLogo.jsx";
 import AccountModal from "./AccountModal.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import { CONFIG } from "../config/links.js";
@@ -138,7 +138,7 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
         </div>
       </div>
 
-      {!isAuthScreen && !isFirstRun && <div className="panel-wordmark hidden lg:flex">RAUL <span>OTIMIZAÇÃO</span></div>}
+      {!isAuthScreen && !isFirstRun && <div className="panel-wordmark hidden lg:flex"><RaulWordmark width={74} /><span>OTIMIZAÇÃO</span></div>}
       {isAuthScreen ? (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none">
           <span className="text-[11px] font-bold text-[var(--text-muted)] tracking-wider uppercase">

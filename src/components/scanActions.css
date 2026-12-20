@@ -12,7 +12,31 @@
 
 .panel-loading .tab-loading-card {
   margin-inline: auto;
-  box-shadow: none;
+  min-height: 260px;
+}
+
+.panel-loading-full > .tab-loading-card {
+  align-self: stretch;
+}
+
+/* Abertura animada da aba, por cima da página que já está carregando. */
+.tab-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  overflow: hidden;
+  background: var(--app-background);
+  transition: opacity 180ms ease-out;
+}
+
+.tab-intro[data-phase="out"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tab-intro > .panel-loading-full {
+  min-height: 100%;
 }
 
 button.panel-scan-action {

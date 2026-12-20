@@ -16,6 +16,7 @@ import {
   Sparkles,
   Wifi,
 } from "lucide-react";
+import TabLoading from "../components/TabLoading.jsx";
 import { useShallow } from "zustand/react/shallow";
 import { useEntitlementsStore, NETWORK_KEYS } from "../store/entitlementsStore.js";
 import { BlurredIp, INITIAL_DNS_PROVIDERS, isIp } from "../features/network/constants.jsx";
@@ -24,7 +25,7 @@ import { QuickDns, QuickRouting } from "../features/network/QuickNetwork.jsx";
 const SmartRoutingTab = lazy(() => import("../features/network/SmartRoutingTab.jsx"));
 const DnsBenchmarkTab = lazy(() => import("../features/network/DnsBenchmarkTab.jsx"));
 const NetworkToolsTab = lazy(() => import("../features/network/NetworkToolsTab.jsx"));
-const netTabFallback = <div className="p-6 text-xs text-[var(--text-secondary)]">Carregando módulo de rede…</div>;
+const netTabFallback = <TabLoading compact title="Abrindo ferramenta de rede" message="Carregando módulo de rede…" />;
 
 const FALLBACK_GAMES_CATALOG = [
   { id: "cs2", name: "Counter-Strike 2", category: "FPS Tático", publisher: "Valve", regionalTargets: 3, regions: [{ id: "sa-sp", city: "São Paulo" }] },

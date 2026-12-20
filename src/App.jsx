@@ -9,6 +9,7 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import FirstRunWizard from "./components/FirstRunWizard.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
 import TabLoading from "./components/TabLoading.jsx";
+import TabIntro from "./components/TabIntro.jsx";
 import ToastHost from "./components/ToastHost.jsx";
 import { usePanelEconomy } from "./lib/economy.js";
 import { useStandbyAutoRunner } from "./lib/standbyAuto.js";
@@ -63,6 +64,13 @@ function setSplashStatus(text) {
   if (typeof document === "undefined") return;
   const el = document.getElementById("boot-splash-status");
   if (el) el.textContent = text;
+}
+
+// Tempo mínimo, contado desde a abertura, para a logo se montar por inteiro.
+const SPLASH_MIN = 1500;
+function splashLeft() {
+  if (document.documentElement.classList.contains("reduce-motion")) return 0;
+  return Math.max(0, SPLASH_MIN - performance.now());
 }
 
 function dismissBootSplash() {
@@ -125,7 +133,7 @@ export default function App() {
       if (bootTimer.id) clearTimeout(bootTimer.id);
       if (!active) return;
       setBootReady(true);
-      dismissBootSplash();
+      setTimeout(dismissBootSplash, splashLeft());
     });
 
     return () => {
@@ -229,6 +237,7 @@ export default function App() {
               </Suspense>
             </ErrorBoundary>}
           </main>
+          <TabIntro path={location.pathname} />
         </div>
       </div>
 
