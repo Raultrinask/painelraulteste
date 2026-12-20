@@ -22,10 +22,12 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
       const res = await window.api.invoke("backup:restore-full", { folder: backupFolder });
       setRestoreFeedback({
         type: res?.ok ? "success" : "error",
-        message: res?.message || (res?.ok ? "Restauração concluída com sucesso." : "Falha na restauração."),
+        message: res?.error || res?.message || (res?.ok ? "Restauração concluída com sucesso." : "Falha na restauração."),
       });
       if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
-      restoreTimerRef.current = setTimeout(() => setConfirmRestoreBackup(null), 1400);
+      if (res?.ok) {
+        restoreTimerRef.current = setTimeout(() => setConfirmRestoreBackup(null), 1400);
+      }
     } catch (e) {
       setRestoreFeedback({ type: "error", message: String(e?.message || e) });
     } finally {
@@ -113,6 +115,7 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
                   <button
                     type="button"
                     onClick={() => {
+                      clearTimeout(restoreTimerRef.current);
                       setRestoreFeedback(null);
                       setConfirmRestoreBackup(bk);
                     }}
@@ -214,7 +217,7 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
               <button
                 type="button"
                 onClick={() => setConfirmRestoreBackup(null)}
-                disabled={isRestoring}
+                disabled={isRestoring || restoreFeedback?.type === "success"}
                 className="px-4 py-2 rounded-xl bg-[var(--surface-secondary)] text-[var(--text-primary)] text-xs font-semibold cursor-pointer"
               >
                 Cancelar
@@ -222,7 +225,7 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
               <button
                 type="button"
                 onClick={() => handleExecuteRestore(confirmRestoreBackup.folder)}
-                disabled={isRestoring}
+                disabled={isRestoring || restoreFeedback?.type === "success"}
                 className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 {isRestoring ? <RefreshCw size={13} className="animate-spin" /> : <RotateCcw size={13} />}
