@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Raul Dashboard",
+  "version": "0.1.0",
+  "identifier": "com.raul.dashboard.preview",
+  "build": {
+    "beforeDevCommand": "npm run dashboard:dev",
+    "beforeBuildCommand": "npm run dashboard:build",
+    "devUrl": "http://localhost:5190",
+    "frontendDist": "../dist-dashboard"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Raul Otimização — Dashboard", "width": 1120, "height": 350, "minWidth": 720, "minHeight": 330 }],
+    "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'" }
+  },
+  "bundle": { "active": false, "icon": ["../resources/icon.ico"] }
+}

@@ -49,3 +49,7 @@ desktop.ini
 .qwen/
 .agents/
 .claude/
+
+# Tauri 2
+/src-tauri/target/
+/src-tauri/gen/
