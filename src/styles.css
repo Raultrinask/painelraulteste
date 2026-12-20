@@ -1,0 +1,1926 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =========================================================
+   DESIGN TOKENS — RAUL OTIMIZAÇÃO v7.3.0
+   Sistema Centralizado de Variáveis CSS (Dark & Light)
+   ========================================================= */
+:root,
+[data-theme="dark"],
+html.theme-dark {
+  --app-background: #08070d;
+  --sidebar-background: #0c0d12;
+  --topbar-background: #0a0b10;
+  --card-background: #111219;
+  --card-background-elevated: #141520;
+  --surface-secondary: #161722;
+  --surface-hover: #1c1e2a;
+  --border-color: #232533;
+  --border-subtle: #1c1e26;
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1b2;
+  --text-muted: #696979;
+  --accent-primary: #7a6ceb;
+  --accent-hover: #8b7cff;
+  --accent-bg-subtle: rgba(122, 108, 235, 0.12);
+  --modal-background: #111219;
+  --modal-backdrop: rgba(0, 0, 0, 0.75);
+  --input-background: #141520;
+  --input-border: #232533;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #f43f5e;
+  --info: #38bdf8;
+  color-scheme: dark;
+}
+
+[data-theme="light"],
+html.theme-light {
+  --app-background: #f8fafc;
+  --sidebar-background: #ffffff;
+  --topbar-background: #ffffff;
+  --card-background: #ffffff;
+  --card-background-elevated: #f1f5f9;
+  --surface-secondary: #f1f5f9;
+  --surface-hover: #e2e8f0;
+  --border-color: #e2e8f0;
+  --border-subtle: #edf2f7;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --accent-primary: #6d5df6;
+  --accent-hover: #5b4eb5;
+  --accent-bg-subtle: rgba(109, 93, 246, 0.08);
+  --modal-background: #ffffff;
+  --modal-backdrop: rgba(15, 23, 42, 0.55);
+  --input-background: #ffffff;
+  --input-border: #cbd5e1;
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #e11d48;
+  --info: #0284c7;
+  color-scheme: light;
+}
+
+/* =========================================================
+   RESET / BOX MODEL
+   ========================================================= */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* =========================================================
+   BODY
+   ========================================================= */
+
+body {
+  background: var(--app-background, #08070d);
+  color: var(--text-primary, #ffffff);
+  overflow: hidden;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+select,
+a,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.main-content {
+  contain: layout style;
+}
+
+.page-fade-enter {
+  animation: none;
+}
+
+.tab-loading-ring {
+  animation: tabLoadingSpin 0.9s linear infinite;
+  will-change: transform;
+}
+
+.tab-loading-bar {
+  animation: tabLoadingSweep 1.25s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes tabLoadingSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tabLoadingSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+.top-header {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.top-header button,
+.top-header input,
+.top-header a,
+.top-header [role="button"],
+.top-header .no-drag,
+.top-header .no-drag * {
+  -webkit-app-region: no-drag;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(122, 108, 235, 0.9);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgb(91, 78, 181);
+  color: #fff;
+}
+
+/* =========================================================
+   SCROLLBAR GLOBAL (Chromium / Electron)
+   ========================================================= */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #23232c;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #7A6CEB;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #23232c transparent;
+}
+
+/* =========================================================
+   APP / LAYOUT PRINCIPAL
+   ========================================================= */
+
+.app,
+.app-layout {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* =========================================================
+   SIDEBAR
+   ========================================================= */
+
+.app-layout > .sidebar,
+.sidebar {
+  height: 100%;
+  min-height: 0;
+}
+
+/* =========================================================
+   CONTEÚDO PRINCIPAL
+   ========================================================= */
+
+.main-shell {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  width: 0;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main-shell > .top-header {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* Área principal: ocupa somente o espaço que sobra abaixo da Topbar. */
+.main-shell > .main-content {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 24px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167, 139, 250, 0.15) transparent;
+}
+
+/* Compatibilidade caso alguma página use page-content diretamente. */
+.main-shell > .page-content {
+  flex: 1 1 0%;
+  width: 100%;
+  height: 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 30px 35px 60px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167, 139, 250, 0.08) transparent;
+}
+
+/* Se page-content estiver dentro de main-content, o scroll fica no pai. */
+.main-content > .page-content {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.main-shell > .main-content::-webkit-scrollbar,
+.main-shell > .page-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.main-shell > .main-content::-webkit-scrollbar-track,
+.main-shell > .page-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.main-shell > .main-content::-webkit-scrollbar-thumb,
+.main-shell > .page-content::-webkit-scrollbar-thumb {
+  background: rgba(167, 139, 250, 0.08);
+  border-radius: 999px;
+}
+
+.main-shell > .main-content:hover,
+.main-shell > .page-content:hover {
+  scrollbar-color: rgba(167, 139, 250, 0.42) transparent;
+}
+
+.main-shell > .main-content::-webkit-scrollbar-thumb:hover,
+.main-shell > .page-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.48);
+}
+
+.main-content > .page,
+.page-content > .page,
+.main-content .page,
+.page-content .page {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* Nunca deixe cards/grids criarem overflow horizontal. */
+.main-content .card,
+.page-content .card,
+.main-content .grid,
+.page-content .grid {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Espaço seguro depois do último elemento da página. */
+.main-content::after,
+.page-content::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 32px;
+}
+
+button:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* =========================================================
+   FLUIDEZ 120HZ — Otimizações de renderização
+   ========================================================= */
+
+/* Aceleração GPU global para elementos animados */
+.card,
+.btn,
+[class*="transition"] {
+  will-change: auto;
+}
+
+/* Promove animações para camadas GPU (compositor) apenas sob demanda */
+.transform-gpu {
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+/* Scroll suave e ultra-fluido com aceleração de hardware (60/120/144/240Hz) */
+.main-shell,
+.main-content {
+  contain: layout style;
+}
+
+.main-shell > .main-content,
+.main-content {
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
+}
+
+/* Otimização de paint dos cards sem saltos de layout durante o scroll */
+.card {
+  contain: paint style;
+}
+
+/* Animações limitadas a propriedades de compositor (sem layout/paint) */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Transições otimizadas — apenas transform/opacity */
+.btn,
+button {
+  transition-property: background-color, border-color, color, opacity, transform;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Desativa animações pesadas quando o usuário prefere reduzir movimento */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  body::after {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .app-layout > .sidebar,
+  .sidebar {
+    height: 100%;
+  }
+
+  .main-shell > .main-content {
+    padding: 22px 24px 48px;
+  }
+
+  .main-shell > .page-content {
+    padding: 24px 24px 48px;
+  }
+}
+
+@media (max-width: 800px) {
+  .main-shell > .main-content,
+  .main-shell > .page-content {
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-bottom: 44px;
+  }
+}
+
+
+/* =========================================================
+   PÁGINAS
+   ========================================================= */
+
+.page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.page h1 {
+  margin-top: 0;
+  margin-bottom: 8px;
+
+  color: #ffffff;
+
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.page p {
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+/* =========================================================
+   SCROLLBAR INVISÍVEL
+   ========================================================= */
+
+/*
+   Usado na Sidebar e em qualquer elemento
+   que tenha a classe "no-scrollbar".
+*/
+
+.no-scrollbar {
+  overflow-x: hidden;
+
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+
+  width: 0;
+  height: 0;
+}
+
+.no-scrollbar::-webkit-scrollbar-track {
+  display: none;
+}
+
+.no-scrollbar::-webkit-scrollbar-thumb {
+  display: none;
+}
+
+/* =========================================================
+   ANIMAÇÃO SPIN SLOW
+   ========================================================= */
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 8s linear infinite;
+}
+
+/* =========================================================
+   COMPONENTES
+   ========================================================= */
+
+@layer components {
+
+  /* -------------------------------------------------------
+     CARD
+     ------------------------------------------------------- */
+
+  .card {
+    @apply bg-ink-900/95
+      border border-ink-700/60
+      rounded-3xl
+      shadow-[0_8px_30px_-20px_rgba(0,0,0,0.7)];
+  }
+
+  /* -------------------------------------------------------
+     BOTÕES
+     ------------------------------------------------------- */
+
+  .btn {
+    @apply inline-flex
+      items-center
+      gap-2
+      px-4
+      py-2
+      rounded-2xl
+      text-sm
+      font-medium
+      transition-all
+      duration-200
+      select-none;
+  }
+
+  .btn-primary {
+    @apply btn
+      bg-accent-500
+      hover:bg-accent-400
+      text-white
+      shadow-glow
+      active:scale-[0.98];
+  }
+
+  .btn-ghost {
+    @apply btn
+      bg-ink-800/60
+      hover:bg-ink-700/60
+      text-steel-300
+      border border-ink-700/60;
+  }
+
+  /* -------------------------------------------------------
+     CHIPS
+     ------------------------------------------------------- */
+
+  .chip {
+    @apply text-[10px]
+      uppercase
+      tracking-wider
+      px-2
+      py-0.5
+      rounded-md
+      border;
+  }
+
+  .chip-low {
+    @apply chip
+      border-emerald-600/40
+      text-emerald-300
+      bg-emerald-500/5;
+  }
+
+  .chip-med {
+    @apply chip
+      border-amber-600/40
+      text-amber-300
+      bg-amber-500/5;
+  }
+
+  .chip-high {
+    @apply chip
+      border-rose-600/40
+      text-rose-300
+      bg-rose-500/5;
+  }
+
+  .chip-info {
+    @apply chip
+      border-accent-500/40
+      text-accent-200
+      bg-accent-500/5;
+  }
+
+  /* -------------------------------------------------------
+     SWITCH
+     ------------------------------------------------------- */
+
+  .switch {
+    @apply relative
+      inline-flex
+      h-6
+      w-11
+      cursor-pointer
+      items-center
+      rounded-full
+      border
+      border-ink-700
+      transition-colors;
+  }
+
+  .switch-knob {
+    @apply inline-block
+      h-4
+      w-4
+      transform
+      rounded-full
+      bg-steel-400
+      transition-transform;
+  }
+
+  /* -------------------------------------------------------
+     CHECKBOX
+     ------------------------------------------------------- */
+
+  .check {
+    @apply h-4
+      w-4
+      rounded
+      border
+      border-ink-600
+      bg-ink-800
+      flex
+      items-center
+      justify-center
+      cursor-pointer
+      transition-colors;
+  }
+
+  .check-on {
+    @apply bg-accent-500
+      border-accent-400;
+  }
+
+  /* -------------------------------------------------------
+     TÍTULOS DE SEÇÃO
+     ------------------------------------------------------- */
+
+  .section-title {
+    @apply text-xs
+      uppercase
+      tracking-[0.18em]
+      text-steel-400
+      font-semibold;
+  }
+
+  /* -------------------------------------------------------
+     TECLAS
+     ------------------------------------------------------- */
+
+  .kbd {
+    @apply text-[10px]
+      px-1.5
+      py-0.5
+      rounded-md
+      border
+      border-ink-600
+      bg-ink-800
+      text-steel-400;
+  }
+}
+/* =====================================================
+   SIDEBAR — DESIGN ADAPTÁVEL E SCROLL DISCRETO v7.3
+   ===================================================== */
+
+.sidebar {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.sidebar-header {
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.sidebar-scroll {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(122, 108, 235, 0.4) transparent !important;
+  box-sizing: border-box !important;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px !important;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(122, 108, 235, 0.3) !important;
+  border-radius: 4px !important;
+  transition: background 0.15s ease;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(122, 108, 235, 0.6) !important;
+}
+
+.sidebar-footer {
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+
+
+/* =========================================================
+   SEGURANÇA DE LAYOUT / RESPONSIVIDADE
+   ========================================================= */
+
+.page,
+.page > *,
+.card,
+.sidebar-scroll {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+}
+
+/* Tabs/filtros não encostam no limite nem quebram a largura. */
+.filter-tabs,
+.tabs,
+[role="tablist"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 24px;
+  padding: 4px 0;
+  box-sizing: border-box;
+}
+
+.filter-tab,
+.tab {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.sidebar-scroll {
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+@media (max-width: 800px) {
+  .filter-tabs,
+  .tabs,
+  [role="tablist"] {
+    gap: 8px;
+  }
+
+  .filter-tab,
+  .tab {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* =========================================================
+   LIMPEZA — interface profissional
+   ========================================================= */
+
+.cleanup-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+  color: #e8eaf2;
+}
+
+.cleanup-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: 2px 1px 3px;
+}
+
+.cleanup-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.cleanup-heading h1 {
+  margin: 0;
+  letter-spacing: -0.035em;
+}
+
+.cleanup-heading p {
+  margin-bottom: 0;
+  color: #9299ad;
+}
+
+.cleanup-scan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(52, 211, 153, 0.2);
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.06);
+  color: #79d9b5;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.cleanup-header-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.cleanup-level-select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 0 34px 0 13px;
+  border: 1px solid rgba(130, 139, 164, 0.2);
+  border-radius: 10px;
+  outline: none;
+  background: #111522;
+  color: #d7dbea;
+  font-size: 12px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.cleanup-level-select:hover {
+  border-color: rgba(138, 125, 235, 0.42);
+}
+
+.cleanup-level-select:focus-visible {
+  border-color: rgba(138, 125, 235, 0.72);
+  outline: 2px solid rgba(138, 125, 235, 0.2);
+  outline-offset: 2px;
+}
+
+.cleanup-level-select:disabled,
+.cleanup-header-tools button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.cleanup-rescan-button {
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.cleanup-error {
+  padding: 12px 15px;
+  border: 1px solid rgba(244, 63, 94, 0.24);
+  border-radius: 12px;
+  background: rgba(244, 63, 94, 0.055);
+}
+
+.cleanup-workspace {
+  display: grid;
+  grid-template-columns: minmax(225px, 250px) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 580px;
+  overflow: hidden;
+  border: 1px solid rgba(107, 116, 143, 0.2);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 85% 0%, rgba(88, 78, 176, 0.055), transparent 42%),
+    #090c14;
+  box-shadow: none;
+}
+
+.cleanup-sidebar {
+  min-width: 0;
+  padding: 18px 12px;
+  border-right: 1px solid rgba(107, 116, 143, 0.17);
+  background: linear-gradient(180deg, rgba(15, 18, 29, 0.88), rgba(10, 13, 21, 0.76));
+}
+
+.cleanup-sidebar-label {
+  padding: 2px 10px 11px;
+}
+
+.cleanup-sidebar-label p {
+  margin: 0;
+  color: #798198;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+}
+
+.cleanup-categories,
+.cleanup-profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cleanup-category {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  min-height: 61px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: #a4abc0;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.cleanup-category:hover {
+  border-color: rgba(123, 132, 161, 0.14);
+  background: rgba(255, 255, 255, 0.025);
+  color: #e5e8f2;
+}
+
+.cleanup-category:focus-visible,
+.cleanup-profile-option:focus-visible {
+  outline: 2px solid rgba(145, 130, 255, 0.78);
+  outline-offset: 2px;
+}
+
+.cleanup-category.is-active {
+  border-color: rgba(133, 119, 238, 0.22);
+  background: linear-gradient(105deg, rgba(100, 83, 205, 0.17), rgba(46, 61, 112, 0.11));
+  color: #f1f0ff;
+  box-shadow: none;
+}
+
+.cleanup-category-indicator {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 2px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #a18cff, #6587ef);
+  box-shadow: none;
+}
+
+.cleanup-category-icon,
+.cleanup-main-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(127, 137, 166, 0.12);
+  border-radius: 10px;
+  background: rgba(22, 26, 40, 0.85);
+  color: #8d96ac;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.cleanup-category.is-active .cleanup-category-icon {
+  border-color: rgba(154, 137, 255, 0.2);
+  background: rgba(124, 102, 235, 0.13);
+  color: #b6a8ff;
+}
+
+.cleanup-category-title,
+.cleanup-profile-title {
+  display: block;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.cleanup-category-description,
+.cleanup-profile-description {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #858da2;
+  font-size: 10px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+
+.cleanup-category-count {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  min-height: 22px;
+  padding: 0 6px;
+  border: 1px solid rgba(85, 199, 157, 0.16);
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.06);
+  color: #80d6b5;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanup-profile {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(107, 116, 143, 0.17);
+}
+
+.cleanup-profile-list {
+  gap: 6px;
+}
+
+.cleanup-profile-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 55px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: #c5cada;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.cleanup-profile-option:hover:not(:disabled) {
+  border-color: rgba(123, 132, 161, 0.14);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.cleanup-profile-option.is-active {
+  border-color: rgba(133, 119, 238, 0.21);
+  background: linear-gradient(105deg, rgba(100, 83, 205, 0.12), rgba(46, 61, 112, 0.07));
+  color: #dcd6ff;
+}
+
+.cleanup-profile-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.cleanup-profile-copy {
+  min-width: 0;
+}
+
+.cleanup-profile-description {
+  max-width: 155px;
+  color: #858da2;
+}
+
+.cleanup-profile-state {
+  flex: 0 0 auto;
+  color: #b6a8ff;
+  font-size: 9px;
+  font-weight: 600;
+  opacity: 0;
+}
+
+.cleanup-profile-state.is-visible {
+  opacity: 1;
+}
+
+.cleanup-main {
+  min-width: 0;
+  background: rgba(7, 10, 16, 0.62);
+}
+
+.cleanup-main-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 78px;
+  padding: 15px 22px;
+  border-bottom: 1px solid rgba(107, 116, 143, 0.17);
+  background: rgba(14, 17, 27, 0.53);
+}
+
+.cleanup-main-icon {
+  width: 40px;
+  height: 40px;
+  border-color: rgba(144, 127, 245, 0.17);
+  background: rgba(115, 95, 222, 0.1);
+  color: #a99af9;
+}
+
+.cleanup-main-header h2 {
+  margin: 0;
+}
+
+.cleanup-main-header p {
+  margin-bottom: 0;
+}
+
+.cleanup-main-count {
+  flex: 0 0 auto;
+  color: #9098ad;
+  font-size: 11px;
+  text-align: right;
+}
+
+.cleanup-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 470px;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.cleanup-state-error {
+  min-height: 470px;
+}
+
+.cleanup-results {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.cleanup-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cleanup-stat {
+  position: relative;
+  min-width: 0;
+  min-height: 102px;
+  padding: 15px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(111, 121, 150, 0.18);
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(19, 23, 36, 0.9), rgba(13, 16, 26, 0.82));
+  transition: border-color 180ms ease, transform 180ms ease, background-color 180ms ease;
+}
+
+.cleanup-stat:hover {
+  transform: translateY(-1px);
+  border-color: rgba(144, 128, 241, 0.3);
+}
+
+.cleanup-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(117, 98, 225, 0.1);
+  color: #a99af9;
+}
+
+.cleanup-stat-label {
+  color: #9098ad;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cleanup-stat-value {
+  margin-top: 5px;
+  overflow: hidden;
+  color: #f1f3f8;
+  font-size: clamp(17px, 2vw, 23px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanup-file-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(111, 121, 150, 0.19);
+  border-radius: 14px;
+  background: rgba(10, 13, 21, 0.76);
+}
+
+.cleanup-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 75px;
+  padding: 15px 17px;
+  border-bottom: 1px solid rgba(111, 121, 150, 0.17);
+  background: rgba(17, 20, 31, 0.5);
+}
+
+.cleanup-list-title {
+  color: #f1f3f8;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cleanup-list-subtitle {
+  margin-top: 4px;
+  color: #9098ad;
+  font-size: 11px;
+}
+
+.cleanup-list-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cleanup-small-button {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.cleanup-file-list {
+  min-width: 0;
+}
+
+.cleanup-file-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 70px;
+  padding: 11px 17px;
+  border-bottom: 1px solid rgba(111, 121, 150, 0.11);
+  transition: background-color 160ms ease;
+}
+
+.cleanup-file-row:last-child {
+  border-bottom: 0;
+}
+
+.cleanup-file-row:hover {
+  background: rgba(111, 121, 150, 0.055);
+}
+
+.cleanup-checkbox {
+  display: flex;
+  flex: 0 0 18px;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+}
+
+.cleanup-checkbox > div {
+  width: auto;
+  height: auto;
+}
+
+.cleanup-checkbox > div > div {
+  gap: 0;
+  padding: 0;
+}
+
+.cleanup-checkbox .check + div {
+  display: none;
+}
+
+.cleanup-checkbox .check {
+  width: 18px;
+  height: 18px;
+  border-color: rgba(137, 147, 174, 0.45);
+  border-radius: 5px;
+  background: rgba(21, 25, 38, 0.9);
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.cleanup-checkbox .check:hover {
+  border-color: rgba(165, 147, 255, 0.8);
+}
+
+.cleanup-checkbox .check:focus-visible {
+  outline: 2px solid rgba(145, 130, 255, 0.78);
+  outline-offset: 3px;
+}
+
+.cleanup-checkbox .check-on {
+  border-color: #9a87ff;
+  background: linear-gradient(135deg, #836ce8, #5d78db);
+  transform: scale(1.04);
+}
+
+.cleanup-file-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(118, 129, 159, 0.13);
+  border-radius: 9px;
+  background: rgba(21, 25, 38, 0.84);
+  color: #9ca5bb;
+}
+
+.cleanup-file-name {
+  overflow: hidden;
+  color: #e3e6ef;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cleanup-file-path {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #7e879d;
+  font-size: 10px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cleanup-file-size {
+  flex: 0 0 auto;
+  min-width: 90px;
+  color: #e9ebf3;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanup-file-size .chip,
+.cleanup-file-size .chip-info,
+.cleanup-file-size .chip-low,
+.cleanup-file-size .chip-med,
+.cleanup-file-size .chip-high {
+  display: inline-flex;
+  margin-top: 5px;
+  font-size: 8px;
+}
+
+.cleanup-empty {
+  padding: 50px 20px;
+  text-align: center;
+}
+
+.cleanup-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto;
+  border: 1px solid rgba(52, 211, 153, 0.15);
+  border-radius: 13px;
+  background: rgba(16, 185, 129, 0.06);
+  color: #70d0ab;
+}
+
+.cleanup-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 12px 15px;
+  border: 1px solid rgba(111, 121, 150, 0.21);
+  border-radius: 13px;
+  background: rgba(11, 14, 23, 0.96);
+  box-shadow: none;
+}
+
+.cleanup-selection-summary {
+  min-width: 0;
+  color: #9aa2b6;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.cleanup-action-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cleanup-action-buttons button {
+  min-height: 38px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.cleanup-action-buttons button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+  box-shadow: none;
+  transform: none;
+}
+
+.cleanup-run-button:not(:disabled) {
+  background: linear-gradient(110deg, #7460dc, #5d77d8);
+  box-shadow: none;
+}
+
+.cleanup-run-button:not(:disabled):hover {
+  background: linear-gradient(110deg, #8772ee, #6e88e8);
+  box-shadow: none;
+}
+
+@media (max-width: 1050px) {
+  .cleanup-workspace {
+    grid-template-columns: minmax(195px, 220px) minmax(0, 1fr);
+  }
+
+  .cleanup-results {
+    padding: 15px;
+  }
+
+  .cleanup-list-header {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 820px) {
+  .cleanup-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cleanup-header-tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .cleanup-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cleanup-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid rgba(107, 116, 143, 0.17);
+  }
+
+  .cleanup-categories {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  }
+
+  .cleanup-profile-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  .cleanup-profile-description {
+    max-width: none;
+  }
+
+  .cleanup-main-header {
+    padding: 14px 16px;
+  }
+
+  .cleanup-state,
+  .cleanup-state-error {
+    min-height: 360px;
+  }
+}
+
+@media (max-width: 560px) {
+  .cleanup-page {
+    gap: 14px;
+  }
+
+  .cleanup-header-tools > * {
+    flex: 1 1 auto;
+  }
+
+  .cleanup-header-tools select {
+    min-width: 0;
+  }
+
+  .cleanup-rescan-button {
+    justify-content: center;
+  }
+
+  .cleanup-stats {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .cleanup-stat {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 9px;
+    min-height: 62px;
+    padding: 10px 12px;
+  }
+
+  .cleanup-stat-icon {
+    grid-row: span 2;
+    margin: 0;
+  }
+
+  .cleanup-stat-label,
+  .cleanup-stat-value {
+    margin: 0;
+  }
+
+  .cleanup-stat-value {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    font-size: 18px;
+    text-align: right;
+  }
+
+  .cleanup-list-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .cleanup-list-controls {
+    width: 100%;
+  }
+
+  .cleanup-small-button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .cleanup-file-row {
+    gap: 8px;
+    padding: 11px;
+  }
+
+  .cleanup-file-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .cleanup-file-size {
+    min-width: 68px;
+    font-size: 11px;
+  }
+
+  .cleanup-actions-bar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cleanup-action-buttons {
+    width: 100%;
+  }
+
+  .cleanup-action-buttons button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cleanup-page *,
+  .cleanup-page *::before,
+  .cleanup-page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* =========================================================
+   TEMA CLARO GLOBAL PROFISSIONAL (THEME LIGHT)
+   Mapeamento sem filtros automáticos, mantendo contraste e identidade
+   ========================================================= */
+
+/* 1. Estrutura Base */
+html.theme-light,
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+html.theme-light body,
+[data-theme="light"] body {
+  background: var(--app-background) !important;
+  color: var(--text-primary) !important;
+}
+
+html.theme-light .app,
+[data-theme="light"] .app {
+  background: var(--app-background) !important;
+  color: var(--text-primary) !important;
+}
+
+html.theme-light .main-shell,
+html.theme-light .main-content,
+[data-theme="light"] .main-shell,
+[data-theme="light"] .main-content {
+  background: var(--app-background) !important;
+  color: var(--text-primary) !important;
+}
+
+/* 2. Barra Lateral (Sidebar) */
+html.theme-light aside,
+html.theme-light .sidebar,
+[data-theme="light"] aside,
+[data-theme="light"] .sidebar {
+  background: var(--sidebar-background) !important;
+  border-color: var(--border-color) !important;
+  box-shadow: 1px 0 3px 0 rgba(0, 0, 0, 0.03);
+}
+
+html.theme-light aside .border-r,
+[data-theme="light"] aside .border-r {
+  border-color: var(--border-color) !important;
+}
+
+/* 3. Barra Superior (Topbar) */
+html.theme-light .top-header,
+html.theme-light .topbar,
+[data-theme="light"] .top-header,
+[data-theme="light"] .topbar {
+  background: var(--topbar-background) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+}
+
+html.theme-light .top-header .border-r,
+html.theme-light .top-header .border-b,
+[data-theme="light"] .top-header .border-r,
+[data-theme="light"] .top-header .border-b {
+  border-color: var(--border-color) !important;
+}
+
+/* 4. Cards Principais e Containers Primários */
+html.theme-light .bg-ink-950,
+html.theme-light .bg-ink-900,
+html.theme-light .bg-ink-850,
+html.theme-light .bg-slate-950,
+html.theme-light [class*="bg-slate-950"],
+html.theme-light [class*="bg-[#0"]:not(.modal-backdrop),
+html.theme-light [class*="bg-[#10"],
+html.theme-light [class*="bg-[#11"],
+html.theme-light [class*="bg-[#12"],
+[data-theme="light"] .bg-ink-950,
+[data-theme="light"] .bg-ink-900,
+[data-theme="light"] .bg-ink-850,
+[data-theme="light"] .bg-slate-950,
+[data-theme="light"] [class*="bg-slate-950"],
+[data-theme="light"] [class*="bg-[#0"]:not(.modal-backdrop),
+[data-theme="light"] [class*="bg-[#10"],
+[data-theme="light"] [class*="bg-[#11"],
+[data-theme="light"] [class*="bg-[#12"] {
+  background-color: var(--card-background) !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+}
+
+/* 5. Superfícies Secundárias e Cards Internos */
+html.theme-light .bg-ink-800,
+html.theme-light .bg-ink-700,
+html.theme-light .bg-slate-900,
+html.theme-light [class*="bg-slate-900"],
+html.theme-light [class*="bg-slate-8"],
+html.theme-light [class*="bg-[#13"],
+html.theme-light [class*="bg-[#14"],
+html.theme-light [class*="bg-[#15"],
+html.theme-light [class*="bg-[#16"],
+html.theme-light [class*="bg-[#17"],
+html.theme-light [class*="bg-[#18"],
+html.theme-light [class*="bg-[#1a"],
+html.theme-light [class*="bg-[#1b"],
+html.theme-light [class*="bg-[#1c"],
+html.theme-light [class*="bg-[#1d"],
+html.theme-light [class*="bg-[#1e"],
+html.theme-light [class*="bg-[#1f"],
+html.theme-light [class*="bg-[#2"],
+[data-theme="light"] .bg-ink-800,
+[data-theme="light"] .bg-ink-700,
+[data-theme="light"] .bg-slate-900,
+[data-theme="light"] [class*="bg-slate-900"],
+[data-theme="light"] [class*="bg-slate-8"],
+[data-theme="light"] [class*="bg-[#13"],
+[data-theme="light"] [class*="bg-[#14"],
+[data-theme="light"] [class*="bg-[#15"],
+[data-theme="light"] [class*="bg-[#16"],
+[data-theme="light"] [class*="bg-[#17"],
+[data-theme="light"] [class*="bg-[#18"],
+[data-theme="light"] [class*="bg-[#1a"],
+[data-theme="light"] [class*="bg-[#1b"],
+[data-theme="light"] [class*="bg-[#1c"],
+[data-theme="light"] [class*="bg-[#1d"],
+[data-theme="light"] [class*="bg-[#1e"],
+[data-theme="light"] [class*="bg-[#1f"],
+[data-theme="light"] [class*="bg-[#2"] {
+  background-color: var(--surface-secondary) !important;
+}
+
+/* 6. Bordas Suaves e Delimitadores (sem afetar bordas coloridas) */
+html.theme-light [class*="border-[#1"]:not([class*="border-accent"]):not([class*="border-violet"]):not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-rose"]):not([class*="border-red"]):not([class*="border-blue"]),
+html.theme-light [class*="border-[#2"]:not([class*="border-accent"]):not([class*="border-violet"]):not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-rose"]):not([class*="border-red"]):not([class*="border-blue"]),
+html.theme-light [class*="border-white/5"],
+html.theme-light [class*="border-white/10"],
+html.theme-light [class*="border-white/[0.0"],
+html.theme-light .border-ink-700,
+html.theme-light .border-ink-800,
+html.theme-light .border-slate-800,
+[data-theme="light"] [class*="border-[#1"]:not([class*="border-accent"]):not([class*="border-violet"]):not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-rose"]):not([class*="border-red"]):not([class*="border-blue"]),
+[data-theme="light"] [class*="border-[#2"]:not([class*="border-accent"]):not([class*="border-violet"]):not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-rose"]):not([class*="border-red"]):not([class*="border-blue"]),
+[data-theme="light"] [class*="border-white/5"],
+[data-theme="light"] [class*="border-white/10"],
+[data-theme="light"] [class*="border-white/[0.0"],
+[data-theme="light"] .border-ink-700,
+[data-theme="light"] .border-ink-800,
+[data-theme="light"] .border-slate-800 {
+  border-color: var(--border-color) !important;
+}
+
+/* 7. Tipografia e Cores de Texto */
+html.theme-light .text-white:not(button):not(.btn):not([class*="bg-accent"]):not([class*="bg-[#7a6ceb]"]):not([class*="bg-[#7A6CEB]"]):not([class*="bg-[#5865F2]"]):not([class*="bg-emerald"]):not([class*="bg-rose"]):not([class*="bg-red"]):not([class*="bg-violet"]):not([class*="bg-purple"]):not([class*="bg-blue"]):not([class*="from-"]):not([class*="bg-gradient"]),
+html.theme-light button[class*="bg-[#"].text-white:not([class*="bg-[#7A6CEB]"]):not([class*="bg-[#7a6ceb]"]):not([class*="bg-[#5865F2]"]),
+html.theme-light button[class*="bg-ink-"].text-white,
+html.theme-light button[class*="bg-slate-9"].text-white,
+html.theme-light .text-\[\#f5f5f7\],
+html.theme-light .text-\[\#F5F5F7\],
+[data-theme="light"] .text-white:not(button):not(.btn):not([class*="bg-accent"]):not([class*="bg-[#7a6ceb]"]):not([class*="bg-[#7A6CEB]"]):not([class*="bg-[#5865F2]"]):not([class*="bg-emerald"]):not([class*="bg-rose"]):not([class*="bg-red"]):not([class*="bg-violet"]):not([class*="bg-purple"]):not([class*="bg-blue"]):not([class*="from-"]):not([class*="bg-gradient"]),
+[data-theme="light"] button[class*="bg-[#"].text-white:not([class*="bg-[#7A6CEB]"]):not([class*="bg-[#7a6ceb]"]):not([class*="bg-[#5865F2]"]),
+[data-theme="light"] button[class*="bg-ink-"].text-white,
+[data-theme="light"] button[class*="bg-slate-9"].text-white,
+[data-theme="light"] .text-\[\#f5f5f7\],
+[data-theme="light"] .text-\[\#F5F5F7\] {
+  color: var(--text-primary) !important;
+}
+
+/* Textos secundários e terciários */
+html.theme-light .text-\[\#a1a1b2\],
+html.theme-light .text-\[\#A1A1B2\],
+html.theme-light .text-steel-200,
+html.theme-light .text-steel-300,
+html.theme-light .text-steel-400,
+html.theme-light .text-slate-200,
+html.theme-light .text-slate-300,
+html.theme-light .text-slate-400,
+[data-theme="light"] .text-\[\#a1a1b2\],
+[data-theme="light"] .text-\[\#A1A1B2\],
+[data-theme="light"] .text-steel-200,
+[data-theme="light"] .text-steel-300,
+[data-theme="light"] .text-steel-400,
+[data-theme="light"] .text-slate-200,
+[data-theme="light"] .text-slate-300,
+[data-theme="light"] .text-slate-400 {
+  color: var(--text-secondary) !important;
+}
+
+html.theme-light .text-\[\#696979\],
+html.theme-light .text-steel-500,
+html.theme-light .text-slate-500,
+[data-theme="light"] .text-\[\#696979\],
+[data-theme="light"] .text-steel-500,
+[data-theme="light"] .text-slate-500 {
+  color: var(--text-muted) !important;
+}
+
+/* PRESERVAÇÃO DE TEXTO BRANCO APENAS EM BOTÕES COM FUNDO SATURADO */
+html.theme-light button[class*="from-"] .text-white,
+html.theme-light button[class*="from-"] span,
+html.theme-light [class*="bg-accent"] .text-white,
+html.theme-light [class*="bg-violet"] .text-white,
+html.theme-light [class*="bg-emerald"] .text-white,
+html.theme-light [class*="bg-rose"] .text-white,
+html.theme-light [class*="bg-red"] .text-white,
+html.theme-light [class*="bg-blue"] .text-white,
+html.theme-light [class*="bg-[#7a6ceb]"] .text-white,
+html.theme-light [class*="bg-[#7A6CEB]"] .text-white,
+html.theme-light [class*="bg-[#5865F2]"] .text-white,
+html.theme-light .badge-accent,
+[data-theme="light"] button[class*="from-"] .text-white,
+[data-theme="light"] button[class*="from-"] span,
+[data-theme="light"] [class*="bg-accent"] .text-white,
+[data-theme="light"] [class*="bg-violet"] .text-white,
+[data-theme="light"] [class*="bg-emerald"] .text-white,
+[data-theme="light"] [class*="bg-rose"] .text-white,
+[data-theme="light"] [class*="bg-red"] .text-white,
+[data-theme="light"] [class*="bg-blue"] .text-white,
+[data-theme="light"] [class*="bg-[#7a6ceb]"] .text-white,
+[data-theme="light"] [class*="bg-[#7A6CEB]"] .text-white,
+[data-theme="light"] [class*="bg-[#5865F2]"] .text-white,
+[data-theme="light"] .badge-accent {
+  color: #ffffff !important;
+}
+
+/* 8. Modais, Diálogos e Backdrops */
+html.theme-light .modal-backdrop,
+[data-theme="light"] .modal-backdrop {
+  background-color: var(--modal-backdrop) !important;
+}
+
+html.theme-light .modal-container,
+[data-theme="light"] .modal-container {
+  background-color: var(--modal-background) !important;
+  border-color: var(--border-color) !important;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25) !important;
+}
+
+/* 9. Formulários, Inputs e Selects */
+html.theme-light input:not([type="checkbox"]):not([type="radio"]),
+html.theme-light select,
+html.theme-light textarea,
+[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="light"] select,
+[data-theme="light"] textarea {
+  background-color: var(--input-background) !important;
+  border-color: var(--input-border) !important;
+  color: var(--text-primary) !important;
+}
+
+html.theme-light input::placeholder,
+html.theme-light textarea::placeholder,
+[data-theme="light"] input::placeholder,
+[data-theme="light"] textarea::placeholder {
+  color: var(--text-muted) !important;
+}
+
+/* 10. Barras de Rolagem (Scrollbars) */
+html.theme-light ::-webkit-scrollbar-thumb,
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1 !important;
+  border-radius: 9999px !important;
+}
+
+html.theme-light ::-webkit-scrollbar-thumb:hover,
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8 !important;
+}
+
+html.theme-light ::-webkit-scrollbar-track,
+[data-theme="light"] ::-webkit-scrollbar-track {
+  background-color: #f1f5f9 !important;
+}
+
+/* 11. Overlays translúcidos de Dark Mode adaptados para Light Mode */
+html.theme-light [class*="bg-white/5"],
+html.theme-light [class*="bg-white/[0.03]"],
+html.theme-light [class*="bg-white/[0.04]"],
+html.theme-light [class*="bg-white/[0.05]"],
+html.theme-light [class*="bg-white/[0.06]"],
+html.theme-light [class*="bg-white/[0.08]"],
+[data-theme="light"] [class*="bg-white/5"],
+[data-theme="light"] [class*="bg-white/[0.03]"],
+[data-theme="light"] [class*="bg-white/[0.04]"],
+[data-theme="light"] [class*="bg-white/[0.05]"],
+[data-theme="light"] [class*="bg-white/[0.06]"],
+[data-theme="light"] [class*="bg-white/[0.08]"] {
+  background-color: rgba(0, 0, 0, 0.03) !important;
+}
+
+/* 12. Tooltips e Badges */
+html.theme-light .tooltip-box,
+[data-theme="light"] .tooltip-box {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+/* A janela minimizada mantém os componentes e as operações, sem pintar a interface. */
+html[data-economy] .app { display: none !important; }
+html[data-economy] *, html[data-economy] *::before, html[data-economy] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}

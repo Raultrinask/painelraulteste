@@ -1,0 +1,46 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+
+// Lê a versão do package.json e gera um Build ID estável
+// (hash do version + productName — NÃO aleatório a cada build)
+const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
+const BUILD_ID = 'RO-' + crypto
+  .createHash('sha256')
+  .update(`${pkg.version}|${pkg.name}`)
+  .digest('hex')
+  .slice(0, 6)
+  .toUpperCase();
+
+export default defineConfig({
+  plugins: [react()],
+  base: './', // Essencial para o Electron carregar os arquivos locais
+  server: {
+    watch: {
+      ignored: ['**/dist-electron/**'],
+    },
+  },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('react-dom') || id.includes('react-router') || id.includes('zustand') || /[/\\]react[/\\]/.test(id)) {
+            return 'vendor-react';
+          }
+          if (id.includes('lucide-react')) {
+            return 'vendor-icons';
+          }
+        },
+      },
+    },
+  },
+});

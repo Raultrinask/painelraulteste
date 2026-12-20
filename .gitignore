@@ -1,0 +1,51 @@
+# Dependências
+node_modules/
+
+# Builds e instaladores
+dist/
+dist-*/
+release/
+.vite/
+*.blockmap
+Painel-Otimizador-Setup-*.exe
+
+# Segredos: nunca versionar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+secrets.*
+credentials*.json
+
+# Dados locais do backend (usuários, sessões, logs)
+backend/data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Logs, temporários e testes
+*.log
+*.tmp
+*.bak
+coverage/
+audit-backup/
+scratch/
+/2332
+
+# Sistema, editor e ferramentas locais
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+.qwen/
+.agents/
+.claude/

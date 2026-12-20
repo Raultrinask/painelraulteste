@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:* https:; object-src 'none'; base-uri 'none';"
+    />
+    <title>Raul Otimização — Performance System</title>
+    <script src="./theme-init.js"></script>
+    <style>
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #090909;
+        color: #f5f5f5;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        transition: opacity 180ms ease-out;
+        will-change: opacity;
+      }
+      html[data-theme="light"] #boot-splash {
+        background: #f6f6f6;
+        color: #171717;
+      }
+      #boot-splash.boot-splash-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 14px;
+        padding: 30px 36px;
+        border-radius: 20px;
+        border: 1px solid rgba(155, 155, 155, 0.22);
+        background: #141414;
+        min-width: 310px;
+        max-width: 90vw;
+      }
+      html[data-theme="light"] .boot-card {
+        background: #ffffff;
+        border-color: #d8d8d8;
+        box-shadow: none;
+      }
+      .boot-spinner-wrap {
+        position: relative;
+        width: 52px;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .boot-spinner-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        border: 2.5px solid rgba(155, 155, 155, 0.18);
+        border-top-color: #eeeeee;
+        animation: raulBootSpin 0.9s linear infinite;
+      }
+      .boot-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .boot-subtitle {
+        margin: 0;
+        font-size: 12.5px;
+        color: #bcbcbc;
+      }
+      html[data-theme="light"] .boot-subtitle {
+        color: #565656;
+      }
+      .boot-bar-track {
+        width: 190px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(155, 155, 155, 0.16);
+        overflow: hidden;
+      }
+      .boot-bar-fill {
+        width: 42%;
+        height: 100%;
+        border-radius: 9999px;
+        background: currentColor;
+        animation: raulBootSweep 1.25s ease-in-out infinite;
+        will-change: transform;
+      }
+      @keyframes raulBootSpin {
+        to { transform: rotate(360deg); }
+      }
+      @keyframes raulBootSweep {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
+      }
+      html.reduce-motion .boot-spinner-ring,
+      html.reduce-motion .boot-bar-fill {
+        animation: none;
+      }
+    </style>
+  </head>
+  <body class="m-0 p-0 overflow-hidden select-none">
+    <div id="boot-splash" role="status" aria-live="polite" aria-label="Inicializando painel">
+      <div class="boot-card">
+        <div class="boot-spinner-wrap" aria-hidden="true">
+          <div class="boot-spinner-ring"></div>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eeeeee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+            <path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.2V21" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="boot-title">Raul Otimização</h1>
+          <p id="boot-splash-status" class="boot-subtitle">Preparando e otimizando o painel...</p>
+        </div>
+        <div class="boot-bar-track" aria-hidden="true">
+          <div class="boot-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,231 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const { registerDiskHandlers } = require("../src/electron/handlers/disk.cjs");
+const { registerServicesHandlers } = require("../src/electron/handlers/services.cjs");
+const { registerDebloaterHandlers } = require("../src/electron/handlers/debloater.cjs");
+const { registerUninstallerHandlers } = require("../src/electron/handlers/uninstaller.cjs");
+const { registerNetworkHandlers } = require("../src/electron/handlers/network.cjs");
+const {
+  assertInsideBackupRoot,
+  restoreBackupItem,
+} = require("../src/electron/handlers/backupManager.cjs");
+const { getScriptPath } = require("../src/electron/handlers/_runner.cjs");
+const { safeCleanTempDir } = require("../src/electron/handlers/smartClean.cjs");
+const { parseDiscordMessageLink } = require("../src/electron/handlers/communityUnlock.cjs");
+const { TWEAKS: ELECTRON_TWEAKS } = require("../src/electron/handlers/optimization.cjs");
+const { withAppsLock, saveAppsState } = require("../src/electron/handlers/apps.cjs");
+const { pathToFileURL } = require("node:url");
+
+function createMockIpc() {
+  const handlers = new Map();
+  return {
+    handlers,
+    ipcMain: {
+      handle: (channel, fn) => handlers.set(channel, fn),
+      removeHandler: (channel) => handlers.delete(channel),
+    },
+  };
+}
+
+test("preload.cjs não expõe canais de bypass ou relaunch perigosos e inclui canais ativos", () => {
+  const preload = fs.readFileSync(path.join(__dirname, "../src/electron/preload.cjs"), "utf8");
+  assert.equal(preload.includes("entitlements:set-plan"), false);
+  assert.equal(preload.includes("unlock:admin-action"), false);
+  assert.equal(preload.includes("app:relaunch"), false);
+
+  for (const ch of [
+    "routing:probe-pops",
+    "routing:ping-once",
+    "routing:bufferbloat-test",
+    "routing:cancel-bufferbloat",
+    "routing:bufferbloat-progress",
+    "change_log:get",
+  ]) {
+    assert.ok(preload.includes(`"${ch}"`), `preload.cjs deve liberar canal ${ch}`);
+  }
+});
+
+test("main.cjs força isolamento de sandbox, navegação/permissões e index.html impõe CSP estrita", () => {
+  const main = fs.readFileSync(path.join(__dirname, "../src/electron/main.cjs"), "utf8");
+  const indexHtml = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  assert.ok(main.includes("sandbox: true"));
+  assert.ok(main.includes("contextIsolation: true"));
+  assert.ok(main.includes("nodeIntegration: false"));
+  assert.ok(main.includes("setWindowOpenHandler"));
+  assert.ok(main.includes("setPermissionRequestHandler"));
+  assert.ok(main.includes("app.requestSingleInstanceLock()"));
+  assert.equal(main.includes("enableRemoteModule"), false);
+  assert.ok(indexHtml.includes("Content-Security-Policy"));
+  assert.ok(indexHtml.includes("script-src 'self'"));
+});
+
+test("handlers IPC rejeitam payloads de injeção e traversal sem executar comandos", async () => {
+  const { handlers, ipcMain } = createMockIpc();
+  registerDiskHandlers(ipcMain);
+  registerServicesHandlers(ipcMain, () => null);
+  registerDebloaterHandlers(ipcMain, () => "unused");
+  registerUninstallerHandlers(ipcMain, () => "unused");
+  registerNetworkHandlers(ipcMain, () => "unused");
+
+  const defragRes = await handlers.get("disk:defrag")({}, { drive: "C; calc.exe" });
+  assert.equal(defragRes.ok, false);
+
+  const svcBadId = await handlers.get("services:set")({}, { id: "Spooler; whoami", state: "manual" });
+  assert.equal(svcBadId.ok, false);
+
+  const svcBadState = await handlers.get("services:set")({}, { id: "DiagTrack", state: "invalid_state" });
+  assert.equal(svcBadState.ok, false);
+
+  const debEmpty = await handlers.get("debloater:remove")({}, []);
+  assert.equal(debEmpty.ok, false);
+
+  const debInjection = await handlers.get("debloater:remove")({}, ["Microsoft.Xbox; whoami"]);
+  assert.equal(debInjection.ok, false);
+
+  const uninstEmpty = await handlers.get("uninstaller:uninstall")({}, "");
+  assert.equal(uninstEmpty.ok, false);
+
+  const uninstTooLong = await handlers.get("uninstaller:uninstall")({}, "a".repeat(300));
+  assert.equal(uninstTooLong.ok, false);
+
+  const dnsBad = await handlers.get("network:set-dns")({}, { provider: "custom", interfaceIndex: 1, primary: "1.2.3.999" });
+  assert.equal(dnsBad.ok, false);
+
+  const ipv6Inject1 = await handlers.get("network:set-dns")({}, {
+    provider: "custom",
+    interfaceIndex: 1,
+    primary: "1.1.1.1",
+    primaryIpv6: "::' ; calc.exe #",
+  });
+  assert.equal(ipv6Inject1.ok, false);
+
+  const ipv6Inject2 = await handlers.get("network:set-dns")({}, {
+    provider: "custom",
+    interfaceIndex: 1,
+    primary: "1.1.1.1",
+    secondaryIpv6: "fe80:%a'; whoami",
+  });
+  assert.equal(ipv6Inject2.ok, false);
+
+  const renewInject = await handlers.get("network:renew-ip")({}, { adapterName: "/release" });
+  assert.equal(renewInject.ok, false);
+
+  const renewInject2 = await handlers.get("network:renew-ip")({}, { adapterName: "-all" });
+  assert.equal(renewInject2.ok, false);
+
+  assert.throws(() => getScriptPath("../package.json"));
+  assert.throws(() => getScriptPath("evil.exe"));
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "raul-backup-guard-"));
+  try {
+    assert.throws(() => assertInsideBackupRoot("../../Windows/System32", tmpRoot, false));
+
+    // Backup adulterado deve ser bloqueado antes de restaurar
+    const backupDir = path.join(tmpRoot, "backup_2026-12-15_tamper");
+    fs.mkdirSync(backupDir, { recursive: true });
+    const servFile = path.join(backupDir, "services-snapshot.json");
+    const validContent = JSON.stringify([{ name: "DiagTrack", startType: "manual" }]);
+    const expectedSha = require("crypto").createHash("sha256").update(validContent, "utf8").digest("hex");
+    fs.writeFileSync(servFile, validContent + " /* tampered */", "utf8");
+    fs.writeFileSync(
+      path.join(backupDir, "manifest.json"),
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        items: [{ category: "services", file: "services-snapshot.json", sha256: expectedSha }],
+      }),
+      "utf8"
+    );
+    const restoreTampered = await restoreBackupItem(backupDir, "services", { customDir: tmpRoot });
+    assert.equal(restoreTampered.ok, false);
+    assert.ok(restoreTampered.error.includes("SHA-256"));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("safeCleanTempDir limpa arquivos temporários mas preserva alvo de junction/symlink", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "raul-smartclean-test-"));
+  const tempRoot = path.join(base, "temp");
+  const protectedDir = path.join(base, "protected-target");
+  const subDir = path.join(tempRoot, "empty-sub");
+  fs.mkdirSync(subDir, { recursive: true });
+  fs.mkdirSync(protectedDir, { recursive: true });
+
+  const regularFile = path.join(tempRoot, "junk.tmp");
+  const protectedFile = path.join(protectedDir, "keep.txt");
+  fs.writeFileSync(regularFile, "temp-data", "utf8");
+  fs.writeFileSync(protectedFile, "do-not-delete", "utf8");
+
+  const junctionPath = path.join(tempRoot, "link-to-protected");
+  fs.symlinkSync(protectedDir, junctionPath, "junction");
+
+  try {
+    const res = await safeCleanTempDir(tempRoot);
+    assert.equal(res.deletedFiles, 1);
+    assert.equal(fs.existsSync(regularFile), false);
+    assert.equal(fs.existsSync(subDir), false);
+    assert.equal(fs.existsSync(protectedFile), true, "Arquivo dentro do alvo da junction NÃO pode ser apagado");
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("Block 5: parseDiscordMessageLink, trava de apps/otimização e catálogo único de 36 tweaks", async () => {
+  // 1. Parser de links de mensagem Discord
+  const parsed = parseDiscordMessageLink("https://discord.com/channels/123456789012345678/234567890123456789/345678901234567890");
+  assert.deepEqual(parsed, {
+    guildId: "123456789012345678",
+    channelId: "234567890123456789",
+    messageId: "345678901234567890",
+  });
+  assert.deepEqual(parseDiscordMessageLink("https://evil.example/1/2/3"), {
+    guildId: null,
+    channelId: null,
+    messageId: null,
+  });
+
+  // 2. Paridade 1-para-1 entre tweaksCatalog.js (frontend) e optimization.cjs (backend Electron)
+  const catalogUrl = pathToFileURL(path.resolve(__dirname, "../src/config/tweaksCatalog.js")).href;
+  const { TWEAKS_CATALOG } = await import(catalogUrl);
+  assert.equal(TWEAKS_CATALOG.length, 36);
+  assert.equal(ELECTRON_TWEAKS.length, 36);
+  const frontIds = new Set(TWEAKS_CATALOG.map((t) => t.id));
+  const backIds = new Set(ELECTRON_TWEAKS.map((t) => t.id));
+  assert.deepEqual([...frontIds].sort(), [...backIds].sort(), "Catálogo do frontend deve espelhar os 36 IDs do backend");
+
+  // 3. Mutex serializado de apps.cjs e persistência atômica
+  const order = [];
+  await Promise.all([
+    withAppsLock(async () => {
+      order.push("start-1");
+      await new Promise((r) => setTimeout(r, 25));
+      order.push("end-1");
+    }),
+    withAppsLock(async () => {
+      order.push("start-2");
+      order.push("end-2");
+    }),
+  ]);
+  assert.deepEqual(order, ["start-1", "end-1", "start-2", "end-2"]);
+
+  const stateTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-apps-state-"));
+  const stateTarget = path.join(stateTmpDir, "apps-state.json");
+  try {
+    saveAppsState({ optimized: { discord: true }, tweaks: {}, backups: {} }, stateTarget);
+    const saved = JSON.parse(fs.readFileSync(stateTarget, "utf8"));
+    assert.equal(saved.optimized.discord, true);
+    assert.equal(fs.readdirSync(stateTmpDir).filter((f) => f.endsWith(".tmp")).length, 0);
+  } finally {
+    fs.rmSync(stateTmpDir, { recursive: true, force: true });
+  }
+
+  // 4. Trava de concorrência em optimization.cjs e system:repair no main.cjs
+  const optSrc = fs.readFileSync(path.resolve(__dirname, "../src/electron/handlers/optimization.cjs"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, "../src/electron/main.cjs"), "utf8");
+  assert.ok(optSrc.includes("optInFlight"), "optimization.cjs deve bloquear execuções simultâneas");
+  assert.ok(mainSrc.includes("repairInFlight"), "main.cjs deve bloquear execuções simultâneas de system:repair");
+});
