@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   Crosshair,
@@ -46,8 +46,18 @@ export const GAME_ICONS = {
 };
 
 
+// O endereço real só entra na tela depois de revelado: o borrão cobre um texto
+// fictício, então captura de tela ou inspeção não recuperam o IP.
+const IP_MASK = "000.000.000.000";
+
+export const isIp = value => /^\d{1,3}(\.\d{1,3}){3}$|^[\da-f:]*:[\da-f:]+$/i.test(String(value || "").trim());
+
 export function BlurredIp({ ip, fallback = "---", hideAll = true, className = "", showIcon = true }) {
   const [revealed, setRevealed] = useState(false);
+  useEffect(() => { setRevealed(false); }, [hideAll]);
+  if (!ip || ip === "---") {
+    return <span className={`font-mono text-xs font-semibold text-[var(--text-secondary)] ${className}`}>{fallback}</span>;
+  }
   const isBlurred = hideAll && !revealed;
   return (
     <button
@@ -57,12 +67,13 @@ export function BlurredIp({ ip, fallback = "---", hideAll = true, className = ""
         setRevealed(!revealed);
       }}
       title={isBlurred ? "Endereço protegido por privacidade. Clique para revelar." : "Clique para ocultar o endereço IP."}
+      aria-label={isBlurred ? "Endereço IP oculto. Clique para revelar." : `Endereço IP ${ip}. Clique para ocultar.`}
       className={`inline-flex items-center gap-1.5 group cursor-pointer text-left transition-all rounded px-1.5 py-0.5 ${
         isBlurred ? "bg-[var(--surface-secondary)] hover:bg-[var(--surface-hover)] border border-[var(--border-color)]" : "hover:bg-[var(--surface-hover)]"
       } ${className}`}
     >
-      <span className={`font-mono text-xs font-semibold transition-all duration-200 select-none ${isBlurred ? "filter blur-[5px] text-[var(--text-secondary)]" : "text-[var(--text-primary)]"}`}>
-        {ip || fallback}
+      <span className={`font-mono text-xs font-semibold select-none ${isBlurred ? "ip-mask text-[var(--text-secondary)]" : "text-[var(--text-primary)]"}`}>
+        {isBlurred ? IP_MASK : ip}
       </span>
       {showIcon && (
         <span className="text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors shrink-0">

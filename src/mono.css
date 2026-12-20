@@ -12,7 +12,7 @@
   --sem-ok:#34d399; --sem-ok-bg:rgba(52,211,153,0.10);
   --sem-warn:#fbbf24; --sem-warn-bg:rgba(251,191,36,0.10);
   --sem-err:#f87171; --sem-err-bg:rgba(248,113,113,0.10);
-  --sem-accent:#818cf8; --sem-accent-bg:rgba(129,140,248,0.13);
+  --sem-accent:#f4f4f6; --sem-accent-bg:rgba(255,255,255,0.10); --sem-full:#ef4444; --sem-fill:#fbbf24;
 }
 html.theme-light,html[data-theme="light"] {
   --app-background:#f5f6f8; --sidebar-background:#ffffff; --topbar-background:#ffffff;
@@ -27,7 +27,7 @@ html.theme-light,html[data-theme="light"] {
   --sem-ok:#059669; --sem-ok-bg:rgba(5,150,105,0.09);
   --sem-warn:#b45309; --sem-warn-bg:rgba(180,83,9,0.09);
   --sem-err:#dc2626; --sem-err-bg:rgba(220,38,38,0.09);
-  --sem-accent:#4f46e5; --sem-accent-bg:rgba(79,70,229,0.09);
+  --sem-accent:#151820; --sem-accent-bg:rgba(21,24,32,0.08); --sem-full:#dc2626; --sem-fill:#f59e0b;
 }
 html body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 html .app{font-variant-numeric:tabular-nums}
@@ -80,7 +80,15 @@ html .app .home-dashboard .home-shortcuts button>span:first-child{background:var
 html .app .home-dashboard .home-shortcuts button>span:last-of-type b{font-weight:600}
 html .app .home-dashboard .home-shortcuts button>svg{color:var(--text-muted)}
 html .app .home-dashboard section [class*="border-[#1c"]{border-color:var(--border-color)}
-html .app .home-dashboard .metric-track{background:var(--text-primary)}
+/* Uso de disco e RAM: verde livre, amarelo enchendo, vermelho cheio. */
+html .app .usage-bar{background:var(--sem-ok)!important}
+html .app .usage-bar[data-level="warn"]{background:var(--sem-fill)!important}
+html .app .usage-bar[data-level="full"]{background:var(--sem-full)!important}
+html .app .usage-text{color:var(--sem-ok)!important}
+html .app .usage-text[data-level="warn"]{color:var(--sem-warn)!important}
+html .app .usage-text[data-level="full"]{color:var(--sem-err)!important}
+/* Privacidade: o texto sob o borrão é fictício (ver BlurredIp). */
+html .ip-mask{filter:blur(5px)!important}
 html .app .opt-page{--ol:var(--border-color);--ink:var(--text-primary);--dim:var(--text-secondary);--panel:var(--card-background);--lav:var(--text-secondary)}
 html .app .opt-head{background:var(--panel)}
 html .app .opt-note svg{color:var(--sem-ok)}
@@ -133,6 +141,9 @@ html.theme-light .app :is([class*="bg-slate-800"],[class*="bg-slate-900"],[class
 html.theme-light .app :is(.bg-black\/15,.bg-black\/20,.bg-black\/25,.bg-black\/40):not(.fixed){background-color:var(--surface-secondary)!important}
 html.theme-light .app :is(.opt-side,.opt-filters) button[aria-pressed=true],html.theme-light .app .sidebar-scroll button[aria-current=page] :is(div,svg,span),html.theme-light .app button:is(.btn-primary,.opt-primary,.panel-scan-action,.mono-primary,[class*="bg-gradient-to-"],[class~="bg-accent-400"],[class~="bg-accent-500"],[class~="bg-violet-500"],[class~="bg-violet-600"],[class~="bg-emerald-500"],[class~="bg-red-600"],[class~="bg-amber-500"],[class~="bg-[#7A6CEB]"],[class~="bg-[#5865F2]"],[class~="bg-[var(--accent-primary)]"]:not([role="switch"]):not(.mono-switch)):not([disabled]),html.theme-light .app button:is(.btn-primary,.opt-primary,.panel-scan-action,.mono-primary,[class*="bg-gradient-to-"],[class~="bg-accent-400"],[class~="bg-accent-500"],[class~="bg-violet-500"],[class~="bg-violet-600"],[class~="bg-emerald-500"],[class~="bg-red-600"],[class~="bg-amber-500"],[class~="bg-[#7A6CEB]"],[class~="bg-[#5865F2]"],[class~="bg-[var(--accent-primary)]"]:not([role="switch"]):not(.mono-switch)):not([disabled]) :is(svg,span,div){color:var(--on-solid)!important}
 html.theme-light .app button:is(.btn-primary,.opt-primary,.panel-scan-action,.mono-primary,[class*="bg-gradient-to-"],[class~="bg-accent-400"],[class~="bg-accent-500"],[class~="bg-violet-500"],[class~="bg-violet-600"],[class~="bg-red-600"],[class~="bg-amber-500"],[class~="bg-[#7A6CEB]"],[class~="bg-[#5865F2]"],[class~="bg-[var(--accent-primary)]"]:not([role="switch"]):not(.mono-switch)):disabled,html.theme-light .app button:is(.btn-primary,.opt-primary,.panel-scan-action,.mono-primary,[class*="bg-gradient-to-"],[class~="bg-accent-400"],[class~="bg-accent-500"],[class~="bg-violet-500"],[class~="bg-violet-600"],[class~="bg-red-600"],[class~="bg-amber-500"],[class~="bg-[#7A6CEB]"],[class~="bg-[#5865F2]"],[class~="bg-[var(--accent-primary)]"]:not([role="switch"]):not(.mono-switch)):disabled :is(svg,span,div){color:var(--text-muted)!important}
+html.theme-light .app :is([class^="text-emerald-"],[class*=" text-emerald-"],[class^="text-green-"],[class*=" text-green-"]){color:var(--sem-ok)!important}
+html.theme-light .app :is([class^="text-amber-"],[class*=" text-amber-"],[class^="text-yellow-"],[class*=" text-yellow-"]){color:var(--sem-warn)!important}
+html.theme-light .app :is([class^="text-rose-"],[class*=" text-rose-"],[class^="text-red-"],[class*=" text-red-"]){color:var(--sem-err)!important}
 html.theme-light .app .text-steel-200{color:var(--text-primary)!important}
 html .app :is(.opt-side,.opt-filters) button[aria-pressed=true]:hover{color:var(--on-solid)!important}
 html .app .sidebar-scroll button[aria-current=page] svg{color:var(--on-solid)!important}

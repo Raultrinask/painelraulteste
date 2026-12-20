@@ -1,4 +1,5 @@
 import { panelRead, dropRead } from "../lib/panelReads.mjs";
+import { usageLevel } from "../lib/usageLevel.mjs";
 import Diagnostics from "../features/performance/Diagnostics.jsx";
 import MemoryAnalysis from "../features/memory/MemoryAnalysis.jsx";
 import { recordSample } from "../features/memory/trends.mjs";
@@ -170,7 +171,7 @@ export default function Memory() {
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric icon={MemoryStick} label="RAM instalada" value={ramGB ? `${ramGB.toLocaleString("pt-BR")} GB` : scanning ? "Lendo…" : "Indisponível"} detail="Leitura do hardware" />
-        <Metric icon={Activity} label="Uso de RAM" value={Number.isFinite(usagePercent) ? `${usagePercent}%` : "—"} detail="Estado atual do Windows" />
+        <Metric icon={Activity} label="Uso de RAM" value={Number.isFinite(usagePercent) ? `${usagePercent}%` : "—"} detail="Estado atual do Windows" percent={usagePercent} />
         <Metric icon={Layers3} label="MemoryCompression" value={compression?.memoryCompression === true ? "Ativada" : compression?.memoryCompression === false ? "Desativada" : "Sem leitura"} detail="Get-MMAgent" tone={compression?.memoryCompression === true ? "good" : "neutral"} />
         <Metric icon={Cpu} label="XMP / EXPO / DOCP" value={xmpLabel} detail={`Windows: ${xmpStatus}`} tone={isXmpActive ? "good" : "neutral"} />
       </section>
@@ -275,7 +276,7 @@ export default function Memory() {
   );
 }
 
-function Metric({ icon: Icon, label, value, detail, tone = "neutral" }) {
+function Metric({ icon: Icon, label, value, detail, tone = "neutral", percent }) {
   const color = tone === "good" ? "text-emerald-300" : "text-white";
-  return <article className="rounded-2xl border border-white/10 bg-[#0c0b14] p-4 shadow-sm"><div className="flex items-center justify-between"><span className="text-xs text-slate-400">{label}</span><Icon size={16} className="text-slate-500" /></div><p className={`mt-4 text-xl font-bold ${color}`}>{value}</p><p className="mt-1 text-[11px] text-slate-500">{detail}</p></article>;
+  return <article className="rounded-2xl border border-white/10 bg-[#0c0b14] p-4 shadow-sm"><div className="flex items-center justify-between"><span className="text-xs text-slate-400">{label}</span><Icon size={16} className="text-slate-500" /></div><p className={`mt-4 text-xl font-bold ${color}`}>{value}</p>{Number.isFinite(percent) && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-800"><div className="usage-bar h-full rounded-full transition-all duration-500" data-level={usageLevel(percent)} style={{ width: `${percent}%` }} /></div>}<p className="mt-1 text-[11px] text-slate-500">{detail}</p></article>;
 }

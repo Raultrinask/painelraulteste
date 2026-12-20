@@ -20,7 +20,7 @@ import { NETWORK_KEYS } from "../../store/entitlementsStore.js";
 import { VipFeatureLock, VipBadge } from "../../components/VipFeatureLock.jsx";
 import GamePaths from "./GamePaths.jsx";
 import NetworkMonitor from "./NetworkMonitor.jsx";
-import { BlurredIp, GAME_ICONS } from "./constants.jsx";
+import { BlurredIp, GAME_ICONS, isIp } from "./constants.jsx";
 
 export default function SmartRoutingTab({
   hideIp,
@@ -289,7 +289,7 @@ export default function SmartRoutingTab({
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-[#181922]">
           <div className="text-xs text-[#A1A1B2]">
-            Destino Selecionado: <strong className="text-white font-mono">{effectiveTargetHost}</strong>
+            Destino Selecionado: {isIp(effectiveTargetHost) ? <BlurredIp ip={effectiveTargetHost} hideAll={hideIp} /> : <strong className="text-white font-mono">{effectiveTargetHost}</strong>}
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">

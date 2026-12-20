@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from "react";
-import {Activity,ChevronDown,Globe2} from "lucide-react";
+import {Activity,CheckCircle2,ChevronDown,Globe2,TriangleAlert} from "lucide-react";
 import {VipBadge} from "../../components/VipFeatureLock.jsx";
 
 const card="rounded-2xl border border-violet-400/20 bg-[#10101c] p-5 text-sm text-slate-200";
@@ -14,7 +14,7 @@ function Advanced({label,open,toggle,disabled,children}) {
   </section>;
 }
 
-export function QuickDns({test,allowed,changing,review,select,dns,children}) {
+export function QuickDns({test,allowed,changing,review,select,dns,applied,confirmed,adapterName,children}) {
   const [open,toggle]=useState(false);
   const {report,running,progress}=test;
   const best=report?.recommended;
@@ -30,6 +30,14 @@ export function QuickDns({test,allowed,changing,review,select,dns,children}) {
           {running?"Cancelar teste":"Encontrar melhor DNS"}{!allowed && <VipBadge/>}
         </button>
       </header>
+      {applied && !running && <div role="status" className={"mx-auto mb-2 max-w-md rounded-xl border p-4 text-center "+(confirmed?"border-emerald-500/30 bg-emerald-500/10":"border-amber-500/30 bg-amber-500/10")}>
+        <p className={"flex items-center justify-center gap-2 text-sm font-semibold "+(confirmed?"text-emerald-400":"text-amber-400")}>
+          {confirmed?<CheckCircle2 size={16}/>:<TriangleAlert size={16}/>}{confirmed?"DNS aplicado e confirmado":"DNS enviado, sem confirmação do Windows"}
+        </p>
+        <p className="mt-2 text-sm font-semibold text-white">{applied.name}</p>
+        <p className="mt-1 font-mono text-base font-bold text-white">{applied.primary} · {applied.secondary}</p>
+        <p className="mt-1 text-xs text-slate-400">{confirmed?"Ativo em "+adapterName:"Confira de novo em alguns segundos ou reaplique."}</p>
+      </div>}
       <div aria-live="polite" className="text-xs">
         {running ? <div className="mt-3">
           {progress?"Rodada "+progress.round+" de 20 · "+progress.done+"/"+progress.total+" consultas":"Verificando o adaptador…"}

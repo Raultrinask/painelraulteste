@@ -5,6 +5,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { usePageActive } from "../lib/pageActive.js";
 import TabLoading from "../components/TabLoading.jsx";
 import VirtualList from "../components/VirtualList.jsx";
 
@@ -245,6 +246,7 @@ function getRiskClass(risk) {
    ========================================================= */
 
 export default function RegistrySystem() {
+  const pageActive = usePageActive();
   const [scanning, setScanning] = useState(false);
 
   const [stages, setStages] = useState({});
@@ -1374,7 +1376,7 @@ export default function RegistrySystem() {
       </div>
 
       {/* MODAL DE CORREÇÃO */}
-      {confirmingIssues &&
+      {pageActive && confirmingIssues &&
         createPortal(
           <ConfirmFixModal
             issues={
@@ -1394,7 +1396,7 @@ export default function RegistrySystem() {
         )}
 
       {/* MODAL DE RESTAURAÇÃO */}
-      {confirmingRestore &&
+      {pageActive && confirmingRestore &&
         createPortal(
           <ConfirmRestoreModal
             backupFile={

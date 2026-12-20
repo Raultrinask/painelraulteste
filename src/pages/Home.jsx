@@ -1,3 +1,4 @@
+import { usageLevel } from "../lib/usageLevel.mjs";
 import { panelRead, dropRead } from "../lib/panelReads.mjs";
 import { pushToast } from "../store/toastStore.js";
 import GamerHub from "../features/performance/GamerHub.jsx";
@@ -504,7 +505,7 @@ export default function Home() {
                   <span className="truncate max-w-[220px] font-medium">{cpuName}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MemoryStick size={13} className="text-emerald-400 shrink-0" />
+                  <MemoryStick size={13} className="text-[var(--text-secondary)] shrink-0" />
                   <span className="font-medium">{ramGB ? `${ramGB} GB de RAM` : "Memória RAM"}</span>
                 </span>
               </div>
@@ -958,7 +959,7 @@ const TweakStaircase = React.memo(function TweakStaircase({ tweakList = [], tota
                 tweak.applied
                   ? isHovered
                     ? "bg-[var(--text-primary)]"
-                    : "sem-accent-bg"
+                    : "sem-dot-ok"
                   : isHovered
                   ? "bg-[var(--text-muted)]"
                   : "bg-[var(--border-color)]"
@@ -1148,7 +1149,7 @@ const LiveMetricsSection = React.memo(function LiveMetricsSection({
         <div className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-3.5 flex flex-col justify-between h-[116px]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400">
+              <div className="w-6 h-6 rounded-lg bg-[var(--surface-secondary)] border border-[var(--border-color)] flex items-center justify-center text-[var(--text-primary)]">
                 <Activity size={14} />
               </div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1B2]">MEMÓRIA</span>
@@ -1162,7 +1163,8 @@ const LiveMetricsSection = React.memo(function LiveMetricsSection({
           <div className="space-y-0.5 mt-auto">
             <div className="h-1.5 w-full bg-[#1b1c24] rounded-full overflow-hidden">
               <div
-                className="metric-track h-full rounded-full transition-all duration-500"
+                className="usage-bar h-full rounded-full transition-all duration-500"
+                data-level={usageLevel(memoryLoad)}
                 style={{ width: `${memoryLoad ?? 0}%` }}
               />
             </div>
@@ -1192,7 +1194,8 @@ const LiveMetricsSection = React.memo(function LiveMetricsSection({
           <div className="space-y-0.5 mt-auto">
             <div className="h-1.5 w-full bg-[#1b1c24] rounded-full overflow-hidden">
               <div
-                className="metric-track h-full rounded-full transition-all duration-500"
+                className="usage-bar h-full rounded-full transition-all duration-500"
+                data-level={usageLevel(diskUsedPercent)}
                 style={{ width: `${diskUsedPercent}%` }}
               />
             </div>

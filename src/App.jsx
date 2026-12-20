@@ -4,6 +4,7 @@ import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
 import PageTransition from "./components/PageTransition.jsx";
+import KeepAlivePages from "./components/KeepAlivePages.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import FirstRunWizard from "./components/FirstRunWizard.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
@@ -37,6 +38,22 @@ const RegistrySystem = createLazyPage("/registry-system");
 const GameProfiles = createLazyPage("/games");
 const Apps = createLazyPage("/apps");
 const WindowsComponents = createLazyPage("/componentes");
+
+// Abas com escaneamentos ou tarefas demoradas: continuam ativas ao trocar de aba.
+const KEPT_PAGES = {
+  "/limpeza": Cleanup,
+  "/otimizacao": OptimizationHub,
+  "/apps": Apps,
+  "/servicos": ServicesPage,
+  "/drivers": Drivers,
+  "/software-updater": SoftwareUpdater,
+  "/debloater": Debloater,
+  "/uninstaller": ProgramUninstaller,
+  "/system-repair": WindowsSystemRepair,
+  "/network-cleanup": NetworkCleanup,
+  "/componentes": WindowsComponents,
+  "/registry-system": RegistrySystem,
+};
 
 function RouteView({ children }) {
   return <PageTransition>{children}</PageTransition>;
@@ -193,35 +210,24 @@ export default function App() {
 
         <div className="main-shell flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
           <main ref={mainContentRef} className="main-content flex-1 overflow-y-auto bg-[var(--app-background)] relative">
-            <ErrorBoundary key={location.pathname}>
+            <KeepAlivePages pages={KEPT_PAGES} location={location} />
+            {!KEPT_PAGES[location.pathname] && <ErrorBoundary key={location.pathname}>
               <Suspense fallback={suspenseFallback}>
                 <Routes location={location}>
                   <Route path="/" element={<RouteView><Home /></RouteView>} />
-                  <Route path="/limpeza" element={<RouteView><Cleanup /></RouteView>} />
-                  <Route path="/otimizacao" element={<RouteView><OptimizationHub /></RouteView>} />
-                  <Route path="/apps" element={<RouteView><Apps /></RouteView>} />
                   <Route path="/games" element={<RouteView><GameProfiles /></RouteView>} />
                   <Route path="/discos" element={<RouteView><DiskManagement /></RouteView>} />
                   <Route path="/otimizacao-avancada" element={<Navigate to="/otimizacao" replace />} />
                   <Route path="/memoria" element={<RouteView><Memory /></RouteView>} />
-                  <Route path="/servicos" element={<RouteView><ServicesPage /></RouteView>} />
-                  <Route path="/drivers" element={<RouteView><Drivers /></RouteView>} />
                   <Route path="/otimizacao-bios" element={<RouteView><BiosOptimization /></RouteView>} />
                   <Route path="/recuperacao" element={<RouteView><Recovery /></RouteView>} />
                   <Route path="/benchmark" element={<RouteView><Benchmark /></RouteView>} />
-                  <Route path="/software-updater" element={<RouteView><SoftwareUpdater /></RouteView>} />
-                  <Route path="/debloater" element={<RouteView><Debloater /></RouteView>} />
-                  <Route path="/uninstaller" element={<RouteView><ProgramUninstaller /></RouteView>} />
-                  <Route path="/system-repair" element={<RouteView><WindowsSystemRepair /></RouteView>} />
-                  <Route path="/network-cleanup" element={<RouteView><NetworkCleanup /></RouteView>} />
                   <Route path="/rede" element={<Navigate to="/network-cleanup" replace />} />
-                  <Route path="/componentes" element={<RouteView><WindowsComponents /></RouteView>} />
                   <Route path="/windows-components" element={<Navigate to="/componentes" replace />} />
-                  <Route path="/registry-system" element={<RouteView><RegistrySystem /></RouteView>} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
-            </ErrorBoundary>
+            </ErrorBoundary>}
           </main>
         </div>
       </div>

@@ -267,6 +267,16 @@ function Restore-RegistryFromSnapshotOrFallback([scriptblock]$fallback) {
   throw "Não há backup válido para $Tweak."
 }
 
+# O driver pode voltar ao padrão após uma atualização. O primeiro backup continua valendo para as mesmas placas.
+function Assert-SameAdapters($captured) {
+  $previous = Load-TweakSnapshot
+  if (!$previous) { return }
+  foreach ($item in $captured) {
+    $known = @($previous.adapters | Where-Object { if ($_.guid) { $_.guid -eq $item.guid } else { $_.name -eq $item.name } })
+    if ($known.Count -ne 1) { throw "A placa de rede ativa mudou desde o backup. Reverta este ajuste antes de ativar de novo." }
+  }
+}
+
 function Get-TcpInterfacePaths {
   $root = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces"
   $interfaces = @(Get-ChildItem -LiteralPath $root -ErrorAction Stop)
@@ -636,8 +646,22 @@ switch ($Tweak) {
     }
     $before = Read-UsbPlan
     $saved = Load-TweakSnapshot
-    if ($saved -and ($saved.plan -ne $before.plan -or $saved.ac -notin @(0,1) -or $saved.dc -notin @(0,1))) {
-      throw "O backup não corresponde ao plano de energia atual. Selecione o plano original."
+    if ($saved -and ($saved.plan -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -or $saved.ac -notin @(0,1) -or $saved.dc -notin @(0,1))) {
+      throw "Backup USB incompleto. Nada foi alterado."
+    }
+    if ($saved -and $saved.plan -ne $before.plan) {
+      # O plano de energia foi trocado depois do ajuste: devolve o valor original ao plano antigo.
+      $plans = (& powercfg.exe /list) | Out-String
+      if ($LASTEXITCODE -ne 0) { throw "Não foi possível consultar os planos de energia. Backup mantido." }
+      if ($plans -match [regex]::Escape($saved.plan)) {
+        & powercfg.exe /SETACVALUEINDEX $saved.plan $subgroup $setting $saved.ac | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao restaurar o plano de energia anterior. Backup mantido." }
+        & powercfg.exe /SETDCVALUEINDEX $saved.plan $subgroup $setting $saved.dc | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao restaurar o plano de energia anterior. Backup mantido." }
+      }
+      Remove-TweakSnapshot
+      $saved = $null
+      if ($Action -eq "revert") { break }
     }
     if ($Action -eq "apply") {
       Save-TweakSnapshot $before
@@ -671,7 +695,7 @@ switch ($Tweak) {
       if ($captured.Count -eq 0) {
         throw "Nenhum adaptador de rede ativo suporta $keyword."
       }
-      if (Load-TweakSnapshot) { throw "Restaure o ajuste anterior antes de reaplicar." }
+      Assert-SameAdapters $captured
       Save-TweakSnapshot @{ tweak = $Tweak; adapters = $captured }
       foreach ($entry in $captured) {
         Set-NetAdapterAdvancedProperty -Name $entry.name -RegistryKeyword $keyword -RegistryValue 0 -ErrorAction Stop
@@ -716,7 +740,7 @@ switch ($Tweak) {
       if ($captured.Count -eq 0) {
         throw "Nenhum adaptador de rede ativo suporta $keyword."
       }
-      if (Load-TweakSnapshot) { throw "Restaure o ajuste anterior antes de reaplicar." }
+      Assert-SameAdapters $captured
       Save-TweakSnapshot @{ tweak = $Tweak; adapters = $captured }
       foreach ($entry in $captured) {
         Set-NetAdapterAdvancedProperty -Name $entry.name -RegistryKeyword $keyword -RegistryValue 0 -ErrorAction Stop

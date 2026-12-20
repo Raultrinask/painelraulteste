@@ -73,7 +73,7 @@ const TWEAK_REQUIREMENTS = {
   disable_fse: {
     minBuild: 17134,
     requiresAdmin: false,
-    hardware: "Qualquer GPU (Troubleshooting — conflita com DXGI Flip)",
+    hardware: "Qualquer GPU (Troubleshooting — indicado só para jogos antigos)",
     category: "TROUBLESHOOTING",
     risk: "medio",
     desc: "Desliga Fullscreen Optimizations globalmente.",

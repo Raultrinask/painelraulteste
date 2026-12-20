@@ -18,6 +18,8 @@ const NODE_TEST_SUITES = [
   "tests/startup762.test.cjs",
   "tests/renderer763.test.cjs",
   "tests/panel764.test.cjs",
+  "tests/keepalive765.test.cjs",
+  "tests/visual765.test.cjs",
   "tests/psWorker.test.cjs",
   "tests/discovery760.test.cjs",
   "tests/network760.test.cjs",

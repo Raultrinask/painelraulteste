@@ -1,6 +1,7 @@
 import { panelRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { usePageActive } from "../lib/pageActive.js";
 import {
   AppWindow,
   CheckCircle2,
@@ -109,6 +110,7 @@ function AppIcon({ id, className = "w-5 h-5" }) {
 }
 
 export default function Apps() {
+  const pageActive = usePageActive();
   const cachedApps = peekPanelRead("apps:list");
   const [data, setData] = useState(() => (cachedApps?.ok ? cachedApps : null));
   const [loading, setLoading] = useState(() => !cachedApps?.ok);
@@ -659,6 +661,7 @@ export default function Apps() {
           MODAL DE AJUSTES GRANULARES E DETALHES TÉCNICOS DO APLICATIVO
           ==================================================================== */}
       {typeof document !== "undefined" &&
+        pageActive &&
         detailsModalApp &&
         createPortal(
           <div

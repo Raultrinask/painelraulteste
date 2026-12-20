@@ -1,6 +1,7 @@
 import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { HardDrive, RefreshCw, Zap, ShieldCheck, Activity, AlertTriangle, Sparkles } from "lucide-react";
+import { usageLevel, DISK_LABEL } from "../lib/usageLevel.mjs";
 import TabLoading from "../components/TabLoading.jsx";
 import { useTabReady } from "../hooks/useTabReady.js";
 import { useSystemStore } from "../store/systemStore";
@@ -222,6 +223,7 @@ export default function DiskManagement() {
               const total = Number(d.SizeGB) || 0;
               const free = Number(d.FreeGB) || 0;
               const usedPct = total > 0 ? Math.round(((total - free) / total) * 100) : 0;
+              const level = usageLevel(usedPct);
               return (
                 <div
                   key={d.DeviceID || idx}
@@ -234,13 +236,17 @@ export default function DiskManagement() {
                     <span className="text-sm font-bold text-white">{d.DeviceID}</span>
                     <span className="text-[10px] text-steel-500">{d.VolumeName || "Local"}</span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-ink-800 overflow-hidden">
-                    <div 
-                      className={`h-full transition-all duration-500 ${usedPct > 85 ? "bg-rose-500" : usedPct > 60 ? "bg-amber-500" : "bg-emerald-500"}`} 
-                      style={{ width: `${usedPct}%` }} 
+                  <div className="h-2 rounded-full bg-ink-800 overflow-hidden">
+                    <div
+                      className="usage-bar h-full rounded-full transition-all duration-500"
+                      data-level={level}
+                      style={{ width: `${usedPct}%` }}
                     />
                   </div>
-                  <p className="text-[10px] text-steel-500 mt-2">{free.toFixed(1)} GB livres de {total.toFixed(1)} GB</p>
+                  <div className="flex justify-between gap-2 text-[11px] mt-2">
+                    <span className="text-steel-500">{free.toFixed(1)} GB livres de {total.toFixed(1)} GB</span>
+                    {total > 0 && <span className="usage-text font-semibold whitespace-nowrap" data-level={level}>{DISK_LABEL[level]}{usedPct}% usado</span>}
+                  </div>
                 </div>
               );
             })
@@ -272,7 +278,7 @@ export default function DiskManagement() {
               {/* Card 1: SATA / NTFS / TRIM */}
               <div className="flex flex-col p-4 rounded-xl border border-ink-800 bg-ink-950/50 hover:border-ink-700/80 transition-colors overflow-hidden">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--surface-secondary)] border border-[var(--border-color)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
                     <ShieldCheck size={18} />
                   </div>
                   <StatusBadge status={hardwareRunning === "sata" ? "running" : (systemStatuses.sata?.status || "unknown")} />
@@ -350,7 +356,7 @@ export default function DiskManagement() {
               {/* Armazenamento reservado do Windows */}
               <div className="flex flex-col p-4 rounded-xl border border-ink-800 bg-ink-950/50 hover:border-ink-700/80 transition-colors overflow-hidden">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--surface-secondary)] border border-[var(--border-color)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
                     <Sparkles size={18} />
                   </div>
                   <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${

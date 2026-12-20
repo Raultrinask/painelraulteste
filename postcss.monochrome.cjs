@@ -11,6 +11,9 @@ function shade(r,g,b,property) {
   if (y<65) return y;
   return Math.min(235,Math.round(y*.85+15));
 }
+// Cores que informam estado (verde, amarelo e vermelho) sobrevivem à conversão.
+// Degradês from-/to-/via- continuam neutros.
+const STATUS=/\b(?:text|bg|border|ring|accent)-(?:emerald|green|amber|yellow|rose|red)-\d{2,3}\b/;
 function neutral(value,property) {
   return value
     .replace(/#([\da-f]{3,8})(?![\da-f])/gi,(raw,digits)=>{
@@ -30,14 +33,14 @@ module.exports = {
     root.walkDecls(decl=>{
       const {prop,value}=decl;
       const selector=decl.parent?.selector||"";
-      if (prop.startsWith("--sem-") || /\.sem-|\.opt-on\b|\.opt-warn\b|\.opt-alert\b/.test(selector)) {
+      if (prop.startsWith("--sem-") || /\.sem-|\.opt-on\b|\.opt-warn\b|\.opt-alert\b/.test(selector) || (STATUS.test(selector) && !/\[class/.test(selector))) {
         return;
       }
       if (/^(box-shadow|text-shadow|--tw-shadow|--tw-shadow-colored|--tw-drop-shadow)$/.test(prop)) {
         decl.remove();
         return;
       }
-      if(prop==="filter" && /blur\(|drop-shadow\(/.test(value)) {decl.remove();return;}
+      if(prop==="filter" && !selector.includes(".ip-mask") && /blur\(|drop-shadow\(/.test(value)) {decl.remove();return;}
       if (prop==="background" && value.includes("gradient(")) {
         decl.value = selector.includes("run-button") || selector.includes("check-on") ? "#494949"
           : selector.includes("active") || selector.includes("selected") ? "#2a2a2a":"var(--card-background)";

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useEntitlementsStore, NETWORK_KEYS } from "../store/entitlementsStore.js";
-import { BlurredIp, INITIAL_DNS_PROVIDERS } from "../features/network/constants.jsx";
+import { BlurredIp, INITIAL_DNS_PROVIDERS, isIp } from "../features/network/constants.jsx";
 import { QuickDns, QuickRouting } from "../features/network/QuickNetwork.jsx";
 
 const SmartRoutingTab = lazy(() => import("../features/network/SmartRoutingTab.jsx"));
@@ -111,6 +111,7 @@ export default function NetworkCleanup() {
   const [isResettingTcpip, setIsResettingTcpip] = useState(false);
   const [isApplyingDns, setIsApplyingDns] = useState(false);
   const [isRestoringDns, setIsRestoringDns] = useState(false);
+  const [appliedDns, setAppliedDns] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [actionAlert, setActionAlert] = useState(null);
 
@@ -239,6 +240,9 @@ export default function NetworkCleanup() {
   const adapter = adapters.find(a => a.ifIndex === adapterId);
   const dnsDetails = adapter ? { ...networkDetails, ifIndex:adapterId, adapterName:adapter.name,
     dnsServers:adapter.dnsServers || [], isDhcp:adapter.isDhcp } : networkDetails;
+  // Só o DNS que a pessoa acabou de aplicar aparece sem borrão, e só após a releitura do Windows.
+  const appliedHere = appliedDns?.ifIndex === adapterId ? appliedDns : null;
+  const dnsConfirmed = Boolean(appliedHere && dnsDetails.dnsServers?.includes(appliedHere.primary));
   const dnsTest = useDnsTest(adapterId, activeTab === "dns", hasEntitlement(NETWORK_KEYS.DNS_ADVANCED_BENCHMARK),
     hasEntitlement(NETWORK_KEYS.DNS_ADVANCED_HISTORY), showTempAlert, setSelectedProviderId);
   const benchmarkList = dnsTest.report?.results || INITIAL_DNS_PROVIDERS;
@@ -266,7 +270,7 @@ export default function NetworkCleanup() {
         ? overrideHost.trim()
         : effectiveTargetHost;
     setIsTestingLatency(true);
-    setActionAlert({ type: "info", title: "Medição em andamento", message: `Sondando ${targetHost}...` });
+    setActionAlert({ type: "info", title: "Medição em andamento", message: `Sondando ${hideIp && isIp(targetHost) ? "o destino" : targetHost}...` });
     try {
       const res = await window.api.invoke("routing:test-target", { host: targetHost, samples: 6 });
       if (res?.ok) {
@@ -293,7 +297,7 @@ export default function NetworkCleanup() {
       return;
     }
     setIsBenchmarkingMulti(true);
-    setActionAlert({ type: "info", title: "Comparando Rota", message: `Medindo ${effectiveTargetHost} vs backbone...` });
+    setActionAlert({ type: "info", title: "Comparando Rota", message: `Medindo ${hideIp && isIp(effectiveTargetHost) ? "o destino" : effectiveTargetHost} vs backbone...` });
     try {
       const res = await window.api.invoke("routing:benchmark-multi", {
         host: effectiveTargetHost,
@@ -340,7 +344,7 @@ export default function NetworkCleanup() {
     setIsTracingRoute(true);
     setTracerouteHops([]);
     setTracerouteAnalysis(null);
-    setActionAlert({ type: "info", title: "Traceroute Iniciado", message: `Rastreando até ${effectiveTargetHost}...` });
+    setActionAlert({ type: "info", title: "Traceroute Iniciado", message: `Rastreando até ${hideIp && isIp(effectiveTargetHost) ? "o destino" : effectiveTargetHost}...` });
     if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = setTimeout(() => tracerouteSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
 
@@ -454,6 +458,7 @@ export default function NetworkCleanup() {
     if (!window.api?.invoke) return;
     setShowConfirmModal(false);
     setIsApplyingDns(true);
+    setAppliedDns(null);
     try {
       const targetIfIndex = selectedIfIndex || networkDetails.ifIndex;
       const res = await window.api.invoke("network:set-dns", {
@@ -469,8 +474,9 @@ export default function NetworkCleanup() {
       });
       dropRead("network:get-details", "network:get-adapters");
       if (!res?.ok) throw new Error(res?.error || "Falha ao aplicar DNS.");
-      showTempAlert({ type: "success", title: "DNS Aplicado", message: `${provider.name} configurado com sucesso.` }, 7000);
       await fetchNetworkDetails();
+      setAppliedDns({ ifIndex: targetIfIndex, name: provider.name, primary: provider.primary, secondary: provider.secondary });
+      showTempAlert({ type: "success", title: "DNS Aplicado", message: `${provider.name} configurado com sucesso.` }, 7000);
     } catch (err) {
       showTempAlert({ type: "error", title: "Erro no DNS", message: String(err?.message || err) }, 7000);
     } finally {
@@ -489,6 +495,7 @@ export default function NetworkCleanup() {
       dropRead("network:get-details", "network:get-adapters");
       if (!res?.ok) throw new Error(res?.error || "Falha ao restaurar DHCP.");
       showTempAlert({ type: "success", title: "DHCP Restaurado", message: "DNS automático restaurado." });
+      setAppliedDns(null);
       fetchNetworkDetails();
     } catch (err) {
       showTempAlert({ type: "error", title: "Erro", message: String(err?.message || err) });
@@ -508,6 +515,7 @@ export default function NetworkCleanup() {
       dropRead("network:get-details", "network:get-adapters");
       if (!res?.ok) throw new Error(res?.error || "Nenhum backup anterior encontrado.");
       showTempAlert({ type: "success", title: "Backup Restaurado", message: res.message || "DNS anterior restaurado." });
+      setAppliedDns(null);
       fetchNetworkDetails();
     } catch (err) {
       showTempAlert({ type: "error", title: "Erro", message: String(err?.message || err) });
@@ -517,7 +525,7 @@ export default function NetworkCleanup() {
   };
 
   const connectionStatus=(
-      <section className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-4.5 shadow-xl space-y-3.5">
+      <section className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-4 shadow-xl space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="text-sm font-bold text-white">Estado da Conexão</span>
@@ -592,7 +600,7 @@ export default function NetworkCleanup() {
 
           <div className="rounded-xl bg-[#13141c] border border-[#1e202d] p-3">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-[#A1A1B2] mb-1">
-              <Router size={14} className="text-amber-400" />
+              <Router size={14} className="text-[var(--text-secondary)]" />
               <span>Gateway</span>
             </div>
             <BlurredIp ip={networkDetails.gateway} hideAll={hideIp} />
@@ -603,12 +611,12 @@ export default function NetworkCleanup() {
               <Server size={14} className="text-[var(--text-secondary)]" />
               <span>DNS Atual</span>
             </div>
-            <BlurredIp ip={networkDetails.dnsServers?.[0]} fallback="DHCP" hideAll={hideIp} />
+            <BlurredIp ip={dnsDetails.dnsServers?.[0]} fallback="DHCP" hideAll={hideIp && !dnsConfirmed} />
           </div>
 
           <div className="rounded-xl bg-[#13141c] border border-[#1e202d] p-3">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-[#A1A1B2] mb-1">
-              <Globe size={14} className="text-emerald-400" />
+              <Globe size={14} className={networkDetails.isConnected ? "text-emerald-400" : "text-rose-400"} />
               <span>Internet</span>
             </div>
             <div className="text-xs font-black text-white">
@@ -758,9 +766,11 @@ export default function NetworkCleanup() {
       {activeTab === "dns" && (
         <QuickDns test={dnsTest} allowed={true}
           changing={isApplyingDns || isRestoringDns || isFlushingDns} review={setShowConfirmModal}
-          select={setSelectedProviderId} dns={dnsDetails.dnsServers}>
+          select={setSelectedProviderId} dns={dnsDetails.dnsServers}
+          applied={appliedHere} confirmed={dnsConfirmed} adapterName={dnsDetails.adapterName}>
         <Suspense fallback={netTabFallback}>
         <DnsBenchmarkTab
+          hideIp={hideIp && !dnsConfirmed}
           networkDetails={dnsDetails}
           benchmarkList={benchmarkList}
           isBenchmarking={isBenchmarking}

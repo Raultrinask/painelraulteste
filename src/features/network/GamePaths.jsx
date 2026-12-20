@@ -1,4 +1,5 @@
 import { observeVisible } from "../../lib/economy.js";
+import { usePageActive } from "../../lib/pageActive.js";
 import React, { useEffect, useState } from "react";
 import { Route, RotateCcw } from "lucide-react";
 import { BlurredIp } from "./constants.jsx";
@@ -6,6 +7,7 @@ import { BlurredIp } from "./constants.jsx";
 const ms = value => value == null ? "—" : value.toFixed(1).replace(".", ",") + " ms";
 
 export default function GamePaths({ host, port, hideIp, match }) {
+  const pageActive = usePageActive();
   const [useMatch, setUseMatch] = useState(false);
   const destination = useMatch ? match.serverIp : host;
   const targetPort = useMatch ? Number(match.serverPort) || 443 : Number(port);
@@ -17,6 +19,7 @@ export default function GamePaths({ host, port, hideIp, match }) {
   const [testPort, setTestPort] = useState(Number(port));
 
   useEffect(() => {
+    if (!pageActive) return;
     let live = true;
     async function refresh() {
       try {
@@ -28,7 +31,7 @@ export default function GamePaths({ host, port, hideIp, match }) {
     }
     const stop = observeVisible(refresh, 30000);
     return () => { live = false; stop(); };
-  }, []);
+  }, [pageActive]);
 
   async function run(action) {
     setBusy(action);

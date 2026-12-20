@@ -110,7 +110,7 @@ function Get-TweakStatus($id) {
     }
     "disable_hpet" {
       $bcd = Get-BcdCurrent
-      if (-not $bcd) { return "unknown" }
+      if (-not $bcd) { throw "Abra o painel como administrador para conferir o temporizador de inicialização." }
       return $(if ($bcd -notmatch "(?im)^\s*useplatformclock\s+(Yes|Sim|1|True)\b") { "applied" } else { "not-applied" })
     }
     "disable_sysmain" {

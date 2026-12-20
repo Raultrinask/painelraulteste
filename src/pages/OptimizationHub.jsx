@@ -3,6 +3,7 @@ import "./optimizationHub.css";
 import batchTweaks from "../electron/handlers/batchTweaks.json";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { usePageActive } from "../lib/pageActive.js";
 import { OPT_PROFILES, TWEAK_TECH_DETAILS } from "../config/tweakTechDetails.js";
 import { pushToast } from "../store/toastStore.js";
 import {
@@ -104,6 +105,7 @@ const TWEAK_ICONS = {
 };
 
 export default function OptimizationHub() {
+  const pageActive = usePageActive();
   const location = useLocation();
   const navigate = useNavigate();
   const optimizations = useSystemStore((state) => state.optimizations);
@@ -155,7 +157,11 @@ export default function OptimizationHub() {
     };
   }, []);
 
-  useEffect(() => { void loadOptimizations(false); }, [loadOptimizations]);
+  // Reconfere ao voltar para a aba. A consulta recente é reaproveitada.
+  useEffect(() => {
+    if (pageActive && !batchRunning && !runningId) void loadOptimizations(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageActive, loadOptimizations]);
 
   useEffect(() => {
     try {
@@ -180,7 +186,7 @@ export default function OptimizationHub() {
   }, [totalRamGB]);
 
   useEffect(() => {
-    if (activeCategory !== "ENERGIA") return;
+    if (activeCategory !== "ENERGIA" || !pageActive) return;
     let live = true;
     const refresh = async () => {
       try {
@@ -193,7 +199,7 @@ export default function OptimizationHub() {
     refresh();
     window.addEventListener("focus", refresh);
     return () => { live = false; window.removeEventListener("focus", refresh); };
-  }, [activeCategory]);
+  }, [activeCategory, pageActive]);
 
   // Lista consolidada de tweaks (com fallback seguro para renderizar imediatamente)
   const allTweaks = useMemo(() => {
@@ -495,6 +501,7 @@ export default function OptimizationHub() {
             const unsupported=check.status==="unsupported" || t.compatible===false;
             const unknown=!["applied","not-applied","unsupported"].includes(check.status);
             const shortcut=on && t.id==="disable_gamebar" && check.backup==="missing";
+            const overlap=on && t.overlapsWith && active({id:t.overlapsWith}) ? allTweaks.find(o=>o.id===t.overlapsWith) : null;
             const saving=runningId===t.id;
             const message=feedbackMessage?.id===t.id ? feedbackMessage : null;
             const noCopy=on && check.backup==="missing" && !t.isHardware;
@@ -518,6 +525,7 @@ export default function OptimizationHub() {
                   {t.risk!=="baixo" && <span className="opt-warn">{t.risk==="alto"?"Risco alto":"Risco médio"}</span>}
                 </div>
                 {t.warning && <p className="opt-warn">{t.warning}</p>}
+                {overlap && <p className="opt-warn">“{overlap.title}” também está ativo. Para jogos atuais, deixe só ele ligado e desfaça este ajuste no botão ao lado.</p>}
                 {disabledReason && <p>{disabledReason}</p>}
                 {canResetDefault && !shortcut && <p>Você pode restaurar o padrão oficial do Windows a qualquer momento.</p>}
                 {shortcut && <p>É possível reativar o botão Xbox ou restaurar o padrão do Windows.</p>}

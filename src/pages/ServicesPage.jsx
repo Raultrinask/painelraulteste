@@ -1,6 +1,7 @@
 import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation } from "react-router-dom";
+import { usePageActive } from "../lib/pageActive.js";
 import {
   Activity,
   AlertCircle,
@@ -68,6 +69,7 @@ function CycleButton({ id, state, disabled, isInstalled, onSetState }) {
 }
 
 export default function ServicesPage() {
+  const pageActive = usePageActive();
   const cachedServices = peekPanelRead("services:list");
   const [services, setServices] = useState(() => (Array.isArray(cachedServices?.services) ? cachedServices.services : []));
   const [loading, setLoading] = useState(() => !Array.isArray(cachedServices?.services) || cachedServices.services.length === 0);
@@ -144,10 +146,14 @@ export default function ServicesPage() {
     }
   }, []);
 
-  // Escaneamento inicial ao carregar a página
+  // Lê ao abrir e ao voltar para a aba, sem interromper uma alteração em andamento.
+  const openedRef = useRef(false);
   useEffect(() => {
-    scanServices(false);
-  }, [scanServices]);
+    if (!pageActive || busy) return;
+    scanServices(openedRef.current);
+    openedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageActive, scanServices]);
 
   // Alteração de estado de um serviço individual
   async function setState(id, next) {

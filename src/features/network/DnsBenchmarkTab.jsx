@@ -4,9 +4,11 @@ import { Activity, CheckCircle2, Network, RefreshCw, RotateCcw, ShieldCheck, Tra
 import { NETWORK_KEYS } from "../../store/entitlementsStore.js";
 import { VipFeatureLock, VipBadge } from "../../components/VipFeatureLock.jsx";
 import DnsRanking from "./DnsRanking.jsx";
+import { BlurredIp } from "./constants.jsx";
 
 export default function DnsBenchmarkTab({
   networkDetails,
+  hideIp = true,
   benchmarkList,
   isBenchmarking,
   test,
@@ -58,7 +60,7 @@ export default function DnsBenchmarkTab({
             </div>
             <div className="text-xs font-mono text-emerald-400/90 font-bold mt-0.5 truncate">
               {networkDetails.dnsServers?.length > 0
-                ? networkDetails.dnsServers.join(" · ")
+                ? <BlurredIp ip={networkDetails.dnsServers.join(" · ")} hideAll={hideIp} />
                 : "Obtido automaticamente via roteador (DHCP)"}
             </div>
           </div>
@@ -271,7 +273,7 @@ export default function DnsBenchmarkTab({
                 <button
                   type="button"
                   onClick={() => onApplyDns(activeSelectedProvider)}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#2563eb] to-[#7A6CEB] text-white font-bold text-xs cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[var(--solid)] hover:bg-[var(--accent-hover)] text-[var(--on-solid)] font-bold text-xs cursor-pointer"
                 >
                   Confirmar e Aplicar
                 </button>
