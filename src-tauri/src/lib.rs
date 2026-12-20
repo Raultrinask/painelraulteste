@@ -1,4 +1,5 @@
 pub mod dashboard;
+pub mod network;
 use serde::Serialize;
 use std::{
     net::{SocketAddr, TcpStream},

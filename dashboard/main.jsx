@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Hardware, Diagnostic } from "./Hardware.jsx";
+import Connection from "./Connection.jsx";
 import DashboardCards from "../src/components/DashboardCards.jsx";
 import "../src/styles.css";
 import "../src/mono.css";
@@ -92,6 +93,7 @@ function Dashboard() {
         Atualização a cada 3,5 segundos. A CPU precisa de duas leituras.
         O ping mede a conexão TCP com 1.1.1.1 na porta 53. Uma falha pode ser específica desse destino.
       </p>
+      <Connection />
     </main>
   );
 }

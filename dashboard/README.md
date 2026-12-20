@@ -1,6 +1,6 @@
 # Dashboard experimental em Tauri 2
 
-A prévia compartilha os cartões React, gráficos, estilos e indicadores de uso com o Dashboard Electron. O processo Rust disponibiliza cinco comandos de leitura. A versão Electron continua disponível com `npm run dev`. Não há migração de contas, permissões, arquivos do usuário ou operações de manutenção nesta etapa.
+A prévia compartilha os cartões React, gráficos, estilos e indicadores de uso com o Dashboard Electron. O processo Rust disponibiliza sete comandos de consulta e monitoramento. A versão Electron continua disponível com `npm run dev`. Não há migração de contas, permissões, arquivos do usuário ou operações de manutenção nesta etapa.
 
 ## Executar no Windows x64
 
@@ -16,7 +16,7 @@ Para gerar o executável local sem instalador, execute `npm run dashboard:releas
 ## Comportamento esperado
 
 - CPU e memória usam um coletor persistente. A primeira amostra de CPU estabelece a referência. A segunda exibe o percentual.
-- A latência mede uma conexão TCP a 1.1.1.1 na porta 53 com limite de 1,5 segundo, como na tela inicial Electron. Uma falha não demonstra indisponibilidade geral da internet. O monitor avançado de rotas e tráfego permanece no Electron.
+- A latência mede uma conexão TCP a 1.1.1.1 na porta 53 com limite de 1,5 segundo, como na tela inicial Electron. Uma falha não demonstra indisponibilidade geral da internet. O monitor avançado usa sondas ICMP independentes desse cartão.
 - A tela consulta os dados a cada 3,5 segundos, suspende leituras quando o documento está oculto e não sobrepõe ciclos. Os cartões de CPU e RAM podem atualizar enquanto a consulta de rede aguarda resposta.
 - A prévia usa a moldura nativa. Os atalhos de manutenção, Game Boost, revisão de FPS e o restante do aplicativo continuam no Electron.
 
@@ -69,3 +69,35 @@ cargo run --manifest-path src-tauri/Cargo.toml --locked --release --no-default-f
 No teste de cálculo, cada implementação executou cinco lotes de aquecimento e 60 lotes cronometrados de 10.000 análises. A soma de controle foi 193132875 nas duas implementações. A mediana do custo por análise na primeira rodada foi de 1,218 µs no Electron e 0,100 µs em Rust. A economia é pequena em termos absolutos. A espera pelas quatro amostras domina a duração percebida.
 
 Para comparar a execução real, feche outros monitores, mantenha a mesma carga de trabalho, alterne as execuções e confira a cobertura dos contadores. Os tempos impressos excluem a compilação e a inicialização do runtime. Não compare como equivalentes amostras com contadores ausentes ou fontes de GPU diferentes. A execução completa no Windows ainda precisa ser validada.
+
+## Monitor de conexão no Windows
+
+Em **Rede avançada**, selecione o jogo e a região e clique em **Iniciar monitor**. O destino é uma referência do catálogo compartilhado com o Electron. Pode ser diferente do servidor da partida. A troca de jogo ou região interrompe a sessão. A página oculta suspende novas consultas e o botão **Parar monitor** encerra o agendamento. Uma consulta já iniciada pode terminar.
+
+- O Rust resolve apenas os nomes previstos no catálogo e reutiliza o IPv4 por até 60 segundos. O Windows seleciona a rota com `GetBestRoute`. O monitor consulta o destino e, se houver, o roteador em paralelo com `IcmpSendEcho`. O limite de espera por resposta é de 1,1 segundo.
+- `GetIfEntry2` fornece os contadores de entrada e saída da interface usada pela rota. A taxa em Mb/s corresponde a essa interface. O monitor Electron anterior usava o total do computador. Sem duas leituras válidas não há taxa. A troca de interface, roteador ou IP e pausas acima de 12 segundos reiniciam a janela.
+- A janela inclui até 30 consultas. O jitter considera respostas consecutivas. Se não houver nenhuma resposta, a perda permanece indeterminada. Os alertas de congestionamento indicam correlação entre tráfego e latência.
+- O histórico guarda até dez resumos por jogo a partir da terceira consulta, em `network-monitor` na pasta de dados da prévia Tauri. Não inclui IPs nem nomes dos destinos. Os arquivos do Electron permanecem separados e intactos. Um arquivo ilegível não é sobrescrito.
+- O monitor compartilhado usa o backend de cada versão. O Electron continua disponível para comparação. A busca de menor ping e o traceroute do Electron estão fora desta etapa.
+
+### Reproduzir os testes
+
+```powershell
+node --test tests/network750.test.cjs tests/network760.test.cjs
+cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --release
+node dashboard/network-counts.cjs
+node dashboard/network-bench.cjs
+cargo run --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features --example network
+```
+
+Em 100 ciclos com relógio simulado a cada 2,2 segundos, gateway presente e DNS e executáveis simulados, o código Electron solicitou 200 chamadas de ping, 100 de netstat e 22 de route. O caminho Rust não cria esses processos. O teste de contagem não envia pacotes.
+
+Custo em microssegundos para resumir uma janela sintética de 30 leituras em Linux. Foram cinco lotes de aquecimento e 60 lotes de mil cálculos em cada rodada. A soma de controle dos indicadores foi 73544250 nos dois programas em todas as rodadas.
+
+| Rodada | Electron mediana | Rust mediana | Electron P95 | Rust P95 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 5,6351 | 1,0486 | 8,3514 | 1,2473 |
+| 2 | 5,1714 | 1,1676 | 7,5746 | 1,4715 |
+| 3 | 4,8846 | 1,1782 | 7,4768 | 1,3520 |
+
+O cálculo isolado não mede o tempo para receber respostas, o consumo total de CPU ou RAM, nem o custo das APIs do Windows. Para validar em Windows, rode os testes Rust incluindo o teste local ICMP, compare a mesma região nas duas versões e confira as mudanças entre Wi-Fi, Ethernet e VPN, a suspensão da janela e a persistência do histórico após reiniciar. A validação em Linux incluiu verificação de compilação para Windows x64 e interface com dados simulados.

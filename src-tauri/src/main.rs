@@ -51,15 +51,62 @@ async fn diagnostic_run() -> Result<Report, String> {
     .map_err(|e| e.to_string())?
 }
 
+use raul_dashboard::network::{self, Network};
+use tauri::Manager;
+type SharedNetwork = Arc<Mutex<Network>>;
+
+fn history_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|p| p.join("network-monitor"))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn network_history(
+    app: tauri::AppHandle,
+    game_id: String,
+) -> Result<Vec<network::Entry>, String> {
+    let dir = history_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || network::history(&dir, &game_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn network_sample(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SharedNetwork>,
+    game_id: String,
+    region_id: String,
+    session_id: String,
+) -> Result<Option<network::Report>, String> {
+    let dir = history_dir(&app)?;
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut monitor = match state.try_lock() {
+            Ok(m) => m,
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(None),
+            Err(_) => return Err("Monitor indisponível.".to_owned()),
+        };
+        monitor.sample(&dir, &game_id, &region_id, &session_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Shared::default())
+        .manage(SharedNetwork::default())
         .invoke_handler(tauri::generate_handler![
             system_info,
             system_ping,
             hardware_info,
             system_activity,
-            diagnostic_run
+            diagnostic_run,
+            network_history,
+            network_sample
         ])
         .run(tauri::generate_context!())
         .expect("Falha ao iniciar o Dashboard");

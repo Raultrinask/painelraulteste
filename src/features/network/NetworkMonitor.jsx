@@ -21,7 +21,7 @@ function Trace({series}) {
   </svg>;
 }
 
-export default function NetworkMonitor({game,region,custom,busy}) {
+export default function NetworkMonitor({game,region,custom,busy,api=window.api,interfaceTraffic=false}) {
   const [session,setSession]=useState("");
   const [report,setReport]=useState(null);
   const [history,setHistory]=useState([]);
@@ -33,20 +33,20 @@ export default function NetworkMonitor({game,region,custom,busy}) {
     let live=true;
     liveHistory.current=false;
     if (!gameId || custom) return;
-    window.api.invoke("network:monitor-history",{gameId}).then(res=>{
+    api.invoke("network:monitor-history",{gameId}).then(res=>{
       if (!live || liveHistory.current) return;
       if (res?.ok) setHistory(res.rows);
       else setError(res?.error||"Histórico indisponível.");
     }).catch(()=>{if(live)setError("Histórico indisponível.");});
     return ()=>{live=false;};
-  },[gameId,custom]);
+  },[gameId,custom,api]);
 
   useEffect(()=>{
     if (!session || custom || busy) return;
     let live=true;
     const stop=observeVisible(async()=>{
       try {
-        const data=await window.api.invoke("network:monitor-sample",{sessionId:session,gameId,regionId});
+        const data=await api.invoke("network:monitor-sample",{sessionId:session,gameId,regionId});
         if (!live || data?.retry) return;
         if (!data?.ok) throw Error(data?.error||"Falha ao consultar a rota.");
         setReport(data);
@@ -60,7 +60,7 @@ export default function NetworkMonitor({game,region,custom,busy}) {
       }
     },2200);
     return ()=>{live=false;stop();};
-  },[session,custom,busy,gameId,regionId]);
+  },[session,custom,busy,gameId,regionId,api]);
 
   if (!gameId || !regionId || custom) return null;
   const s=report?.summary, remote=s?.remote, local=s?.local;
@@ -84,7 +84,7 @@ export default function NetworkMonitor({game,region,custom,busy}) {
         {running?<Square size={13}/>:<Play size={13}/>}{running?"Parar monitor":"Iniciar monitor"}
       </button>
     </header>
-    <p className="mt-3 leading-5 text-slate-400">Ping ICMP ao destino de referência. O servidor da partida pode ser outro. O monitor pausa ao minimizar o painel ou executar outro teste de rota.</p>
+    <p className="mt-3 leading-5 text-slate-400">Ping ICMP ao destino de referência. O servidor da partida pode ser outro. {interfaceTraffic ? "A coleta pausa quando a página fica oculta." : "O monitor pausa ao minimizar o painel ou executar outro teste de rota."}</p>
     {running && (busy || !s) && <p role="status" className="mt-2 text-violet-300">{busy?"Pausado durante o teste de rota.":"Consultando destino e roteador…"}</p>}
     {error && <p role="alert" className="mt-2 text-amber-200">{error}</p>}
     {s && <div className="mt-4 space-y-3">
@@ -101,12 +101,12 @@ export default function NetworkMonitor({game,region,custom,busy}) {
         </div>
         <Trace series={report.series}/>
       </div>
-      <p className="leading-5">{s.medium} · Roteador {ms(local.last)} · Tráfego total do PC {units(s.mbps," Mb/s")}</p>
-      {remote.n===0 && <p className="text-amber-200">Sem resposta ICMP. O destino pode bloquear ping. Use o teste de latência acima para conferir a conexão TCP.</p>}
+      <p className="leading-5">{s.medium} · Roteador {ms(local.last)} · {interfaceTraffic ? "Tráfego da interface" : "Tráfego total do PC"} {units(s.mbps," Mb/s")}</p>
+      {remote.n===0 && <p className="text-amber-200">Sem resposta ICMP. O destino pode bloquear ping. {interfaceTraffic ? "O cartão de ping mede TCP em outro destino." : "Use o teste de latência acima para conferir a conexão TCP."}</p>}
       {s.localAlert && <p className="text-amber-200">Oscilação até o roteador. {s.medium==="Wi-Fi"?"Compare com cabo ou aproxime-se do ponto de acesso.":"Confira o enlace local e repita o teste."}</p>}
       {s.congestion && <p className="text-amber-200">Possível congestionamento. O tráfego e o ping subiram juntos por três leituras. Pause transferências e compare.</p>}
       {remote.n>0 && remote.attempts>=6 && !s.localAlert && !s.congestion && (remote.jitter>=15 || remote.loss>=10) &&
-        <p className="text-amber-200">Oscilação no destino. Use a comparação de rotas acima para verificar se as referências também oscilam.</p>}
+        <p className="text-amber-200">Oscilação no destino. {interfaceTraffic ? "Compare com outra região." : "Use a comparação de rotas acima para verificar se as referências também oscilam."}</p>}
       <p className="text-slate-400">Janela de até 30 consultas. Jitter é a média da diferença absoluta entre respostas consecutivas. A escala do gráfico se adapta ao maior ping. Vermelho indica ausência de resposta.</p>
     </div>}
     <details className="mt-4 border-t border-white/10 pt-3">
