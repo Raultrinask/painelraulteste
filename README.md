@@ -1,4 +1,4 @@
-# Raul Otimização · Painel Otimizador Windows · v7.4.0
+# Raul Otimização · Painel Otimizador Windows
 
 Aplicativo desktop em **Electron + React + Vite + Tailwind** para manutenção, limpeza segura, diagnósticos reais de hardware/BIOS, roteamento/DNS e otimização do Windows, com servidor de autenticação e entitlements assinado com **Ed25519**.
 
@@ -12,17 +12,26 @@ Aplicativo desktop em **Electron + React + Vite + Tailwind** para manutenção, 
 - **Hardware & BIOS / Memória RAM**: leitura avançada de firmware, XMP/DOCP, Resize BAR e limpeza de Standby List.
 - **Backups & Integridade**: snapshots com verificação **SHA-256** antes de restaurar e histórico de alterações (`change_log`).
 
-## Como rodar em desenvolvimento
+## Desenvolvimento no Windows
 
-```bash
-cd panel-app
+Instale o Node.js com npm. Abra um terminal na raiz do repositório, onde se encontra o `package.json` do aplicativo. Consulte o campo `version` desse arquivo para identificar a versão do painel.
+
+```powershell
 npm install
 npm run dev
 ```
 
+O Electron aguarda uma resposta HTTP da interface em `http://localhost:5173`. Se a porta estiver ocupada, o Vite encerra a inicialização. Verifique qual aplicativo está usando a porta antes de tentar novamente.
+
+Para acompanhar os registros separadamente, execute cada comando em um terminal próprio, na raiz do projeto.
+
+1. Inicie o servidor com `npm run dev:backend`.
+2. Execute `npm run dev:vite` e confirme o endereço exibido pelo Vite.
+3. Abra o painel com `npm run dev:electron`. Esse comando ativa o modo de desenvolvimento sem exigir uma compilação prévia.
+
 ## Scripts úteis
 
-- `npm run dev` — inicia backend local (`3001`), Vite (`5173`) e Electron.
+- `npm run dev` — inicia o backend, o Vite e o Electron juntos. Ao fechar o aplicativo, os demais processos também são encerrados.
 - `npm run build` — gera o bundle de produção em `dist/`.
 - `npm run check` — valida sintaxe Node/CJS, BOM UTF-8 dos scripts PowerShell e ausência de regressões de bundle.
 - `npm test` — executa todas as suítes `node --test` e scripts standalone.
