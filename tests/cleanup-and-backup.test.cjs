@@ -73,3 +73,70 @@ test("backupManager cria, verifica integridade SHA-256, detecta corrupção e bl
   assert.equal(delRes.ok, true);
   assert.equal(fs.existsSync(backupDir), false);
 });
+
+function backupFixture(t, succeed = false) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "raul-restore-"));
+  const folder = path.join(root, "backup_test");
+  fs.mkdirSync(path.join(folder, "registry"), { recursive: true });
+  const commands = [];
+  const child = require("node:child_process");
+  const moduleId = require.resolve("../src/electron/handlers/backupManager.cjs");
+  const previous = require.cache[moduleId];
+  delete require.cache[moduleId];
+  const original = child.execFile;
+  child.execFile = (cmd, args, options, done) => {
+    commands.push(cmd);
+    if (succeed) done(null, { stdout: "" });
+    else done(new Error("Comando simulado"));
+  };
+  let manager;
+  try {
+    manager = require(moduleId);
+  } finally {
+    child.execFile = original;
+    require.cache[moduleId] = previous;
+  }
+  manager.registerBackupHandlers({ handle() {} }, { getPath: () => root });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const save = (file, data) => {
+    const bytes = JSON.stringify(data);
+    fs.writeFileSync(path.join(folder, file), bytes);
+    return crypto.createHash("sha256").update(bytes).digest("hex");
+  };
+  return { root, folder, commands, manager, save };
+}
+
+test("falha de todas as capturas não gera confirmação de backup completo", async (t) => {
+  const { root, manager, commands } = backupFixture(t);
+  const result = await manager.createFullBackup({ customDir: root });
+  assert.ok(commands.length > 0);
+  assert.equal(result.ok, false);
+  assert.ok(result.error);
+  assert.equal(result.manifest.status, "incomplete");
+});
+
+for (const problem of ["ausente", "corrompida", "vazia", "válida com erro de execução", "válida"]) {
+  test("restauração completa com rede " + problem, async (t) => {
+    const { root, folder, manager, commands, save } = backupFixture(t, problem === "válida");
+    const guid = "12345678-1234-1234-1234-123456789abc";
+    const items = [
+      { category: "registry", files: [{ name: "a.reg", sha256: save("registry/a.reg", "test") }] },
+      { category: "services", file: "services-snapshot.json", sha256: save("services-snapshot.json", [{ name: "Test", startType: "Manual" }]) },
+      { category: "power", file: "power-scheme.json", guid, sha256: save("power-scheme.json", { activeGuid: guid }) },
+    ];
+    const file = "network-snapshot.json";
+    const sha256 = save(file, problem === "vazia" ? [] : [{ interfaceIndex: 1, dnsV4: [] }]);
+    if (problem !== "ausente") items.push({ category: "network", file, sha256 });
+    if (problem === "corrompida") save(file, []);
+    save("manifest.json", { items });
+    const result = await manager.restoreFullBackup(folder, { customDir: root });
+    assert.equal(result.ok, problem === "válida");
+    if (problem.startsWith("válida")) {
+      assert.equal(commands.length, 4);
+      assert.equal(result.results.length, 4);
+    } else {
+      assert.deepEqual(commands, []);
+      assert.match(result.error, /restauração/i);
+    }
+  });
+}
