@@ -159,10 +159,10 @@ export default function SettingsModal({ isOpen, onClose, isPinned, onTogglePin, 
     setTabError(null);
     try {
       const res = await window.api.invoke("backup:create-full", { createRestorePoint: true });
-      if (res && res.ok === false) {
-        setTabError(res.error || "Não foi possível criar o backup completo.");
-      }
       await fetchBackups();
+      if (!res?.ok) {
+        setTabError(res?.error || "Não foi possível criar o backup completo.");
+      }
     } catch (err) {
       setTabError(err?.message || "Falha ao criar backup.");
     } finally {
