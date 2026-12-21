@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Hardware, Diagnostic } from "./Hardware.jsx";
+import OptimizationHub from "../src/pages/OptimizationHub.jsx";
+import { PageActiveContext } from "../src/lib/pageActive.js";
 import LoginScreen from "../src/components/LoginScreen.jsx";
 import { useSession } from "./session.js";
 import { useStandbyAutoRunner } from "../src/lib/standbyAuto.js";
@@ -127,15 +129,17 @@ function App() {
 
 function Panel({ account, logout }) {
   const [tab, setTab] = useState("Dashboard");
+  const [opened, setOpened] = useState(false);
   const [visited, setVisited] = useState(false);
   return (
     <MemoryRouter>
       <div className="flex flex-col h-full text-white">
-        <nav className="flex gap-2 px-6 pt-3" aria-label="Seções">
-          {["Dashboard", "Limpeza", "Memória RAM"].map(name =>
+        <nav className="flex flex-wrap gap-2 px-6 pt-3" aria-label="Seções">
+          {["Dashboard", "Otimizações", "Limpeza", "Memória RAM"].map(name =>
             <button key={name} className={tab === name ? "btn-primary" : "btn-ghost"}
               aria-pressed={tab === name} onClick={() => {
                 if (name === "Limpeza") setVisited(true);
+                if (name === "Otimizações") setOpened(true);
                 setTab(name);
               }}>{name}</button>)}
           <div className="ml-auto flex min-w-0 items-center gap-2 text-xs">
@@ -145,6 +149,11 @@ function Panel({ account, logout }) {
         </nav>
         <div className="flex-1 min-h-0">
           <div hidden={tab !== "Dashboard"} className="h-full"><Dashboard active={tab === "Dashboard"} /></div>
+          {opened && <div hidden={tab !== "Otimizações"} className="h-full overflow-auto p-6">
+            <PageActiveContext.Provider value={tab === "Otimizações"}>
+              <OptimizationHub nativePreview canBatch={account.vip === true} />
+            </PageActiveContext.Provider>
+          </div>}
           {visited && <div hidden={tab !== "Limpeza"} className="h-full overflow-auto p-6">
             <Cleanup api={cleanupApi} />
           </div>}

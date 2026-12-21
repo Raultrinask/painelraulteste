@@ -15,6 +15,14 @@ export const memoryApi = {
       return { report };
     }
     try {
+      if (channel === "hardware:info") {
+        const { totalMem } = await invoke("system_info");
+        return { totalRamGB: Math.round(totalMem / 2 ** 30) };
+      }
+      if (channel === "optimization:hardwareStatus") return {};
+      if (/^(opt|power_manager|gpu):/.test(channel)) {
+        return await invoke("optimization_request", { channel, payload });
+      }
       return await invoke("memory_request", { channel, payload: payload ?? null });
     } catch (error) {
       if (channel === "memory:standbylist" && payload === "automatic") {

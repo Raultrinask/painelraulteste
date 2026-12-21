@@ -1,0 +1,580 @@
+[
+  {
+    "id": "disable_gamebar",
+    "title": "Desativar atalho da Game Bar",
+    "category": "GAMES",
+    "risk": "baixo",
+    "description": "Impede que o botão Xbox do controle abra a Game Bar. A gravação tem um ajuste separado.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\GameBar",
+        "name": "UseNexusForGameBarEnabled",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_gamebar_recording",
+    "title": "Desativar gravação em segundo plano (Game DVR)",
+    "category": "GAMES",
+    "risk": "baixo",
+    "description": "Desliga a captura automática em segundo plano feita pelo Game DVR.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+        "name": "AppCaptureEnabled",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_telemetry",
+    "title": "Reduzir telemetria do Windows",
+    "category": "SISTEMA",
+    "risk": "medio",
+    "description": "Configura políticas para reduzir a coleta de dados de diagnóstico.",
+    "rules": [
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "name": "AllowTelemetry",
+        "value": 0,
+        "default": null
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+        "name": "AllowTelemetry",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_advertising_id",
+    "title": "Desativar ID de anúncio",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Impede que apps usem a Advertising ID para rastreamento.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+        "name": "Enabled",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_suggested_content",
+    "title": "Desativar conteúdo sugerido (Settings)",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Remove sugestões e anúncios nas Configurações do Windows.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SystemPaneSuggestionsEnabled",
+        "value": 0,
+        "default": null
+      },
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "SilentInstalledAppsEnabled",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_bing_websearch",
+    "title": "Desativar Bing Web Search no Menu Iniciar",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Desliga buscas online no menu Iniciar.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "DisableSearchBoxSuggestions",
+        "value": 1,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_lockscreen_ads",
+    "title": "Desativar dicas na tela de bloqueio",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Remove as dicas e sugestões na tela de bloqueio.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "RotatingLockScreenEnabled",
+        "value": 0,
+        "default": null
+      },
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+        "name": "RotatingLockScreenOverlayEnabled",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_transparency",
+    "title": "Desativar efeitos de transparência",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Reduz carga da GPU removendo blur/transparências do sistema.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        "name": "EnableTransparency",
+        "value": 0,
+        "default": 1
+      }
+    ]
+  },
+  {
+    "id": "disable_animations",
+    "title": "Desativar animações de janela",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Desliga animações de minimizar/maximizar para resposta visual imediata.",
+    "rules": [
+      {
+        "path": "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
+        "name": "MinAnimate",
+        "value": "0",
+        "default": "1"
+      },
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        "name": "TaskbarAnimations",
+        "value": 0,
+        "default": 1
+      }
+    ]
+  },
+  {
+    "id": "visualfx_performance",
+    "title": "Visual Effects = Performance",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Ajusta efeitos visuais priorizando desempenho.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
+        "name": "VisualFXSetting",
+        "value": 2,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_fse",
+    "title": "Desativar Fullscreen Optimizations (Troubleshooting)",
+    "category": "TROUBLESHOOTING",
+    "troubleshooting": true,
+    "risk": "medio",
+    "overlapsWith": "dxgi_flip_model",
+    "warning": "Use apenas em jogos antigos com travadas. Em jogos atuais do Windows 11, prefira “Otimizações para jogos em janela”.",
+    "description": "Desliga otimizações de tela cheia globalmente (apenas troubleshooting).",
+    "rules": [
+      {
+        "path": "HKCU:\\System\\GameConfigStore",
+        "name": "GameDVR_FSEBehaviorMode",
+        "value": 2,
+        "default": null
+      },
+      {
+        "path": "HKCU:\\System\\GameConfigStore",
+        "name": "GameDVR_HonorUserFSEBehaviorMode",
+        "value": 1,
+        "default": null
+      },
+      {
+        "path": "HKCU:\\System\\GameConfigStore",
+        "name": "GameDVR_EFSEFeatureFlags",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_mpo",
+    "title": "Desativar MPO (Multi-Plane Overlay — Troubleshooting)",
+    "category": "TROUBLESHOOTING",
+    "troubleshooting": true,
+    "risk": "medio",
+    "warning": "Pode afetar latência de Flip Model, VRR e HDR no Windows 11 22H2+. Recomendado apenas se você sofre de flickering/tela preta.",
+    "description": "Define OverlayTestMode = 5 no DWM para corrigir flickering em drivers específicos.",
+    "rules": [
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\Dwm",
+        "name": "OverlayTestMode",
+        "value": 5,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_hpet",
+    "title": "Remover HPET Forçado no Boot (BCD)",
+    "category": "LATENCIA",
+    "risk": "baixo",
+    "warning": "Correção segura unidirecional: remove 'useplatformclock' caso tenha sido forçado manualmente (nunca reativa HPET no revert).",
+    "description": "Garante que o Windows use o timer TSC nativo em vez de HPET forçado no BCD.",
+    "rules": []
+  },
+  {
+    "id": "system_profile_responsiveness",
+    "title": "System Responsiveness (MMCSS)",
+    "category": "LATENCIA",
+    "risk": "medio",
+    "warning": "O Windows trata valores abaixo de 10 como 20. Este ajuste não libera CPU extra.",
+    "description": "Preferência antiga de agendamento multimídia. Confira o backup antes de reverter.",
+    "rules": [
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+        "name": "SystemResponsiveness",
+        "value": 0,
+        "default": 20
+      }
+    ]
+  },
+  {
+    "id": "system_profile_games",
+    "title": "Agendamento multimídia de jogos",
+    "category": "LATENCIA",
+    "risk": "medio",
+    "warning": "A prioridade de GPU do MMCSS não é utilizada pelo Windows. Compare uma mudança por vez.",
+    "description": "Altera parâmetros da tarefa Games no MMCSS.",
+    "rules": [
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "GPU Priority",
+        "value": 8,
+        "default": 2
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "Priority",
+        "value": 6,
+        "default": 2
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "Scheduling Category",
+        "value": "High",
+        "default": "Medium"
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Games",
+        "name": "SFIO Priority",
+        "value": "High",
+        "default": "Normal"
+      }
+    ]
+  },
+  {
+    "id": "disable_office_telemetry",
+    "title": "Desativar telemetria do Office",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Desativa envio de telemetria básica em apps do Microsoft Office.",
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Office\\16.0\\Common\\Telemetry",
+        "name": "EnableLogging",
+        "value": 0,
+        "default": null
+      },
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Office\\16.0\\Common\\Feedback",
+        "name": "Enabled",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_nagle",
+    "title": "Desativar Algoritmo de Nagle (Troubleshooting)",
+    "category": "TROUBLESHOOTING",
+    "troubleshooting": true,
+    "risk": "medio",
+    "warning": "Jogos modernos usam UDP e não se beneficiam do Nagle; desativar globalmente pode reduzir o throughput e aumentar tráfego ACK em Wi-Fi.",
+    "description": "Define TcpAckFrequency=1 e TCPNoDelay=1 apenas para testes de latência TCP.",
+    "rules": []
+  },
+  {
+    "id": "optimize_keyboard_response",
+    "title": "Resposta Rápida do Teclado",
+    "category": "LATENCIA",
+    "risk": "baixo",
+    "description": "Reduz o atraso inicial (KeyboardDelay=0) e maximiza a taxa de repetição (KeyboardSpeed=31).",
+    "rules": [
+      {
+        "path": "HKCU:\\Control Panel\\Keyboard",
+        "name": "KeyboardDelay",
+        "value": "0",
+        "default": "1"
+      },
+      {
+        "path": "HKCU:\\Control Panel\\Keyboard",
+        "name": "KeyboardSpeed",
+        "value": "31",
+        "default": "31"
+      }
+    ]
+  },
+  {
+    "id": "disable_sticky_keys",
+    "title": "Desativar Teclas de Aderência",
+    "category": "LATENCIA",
+    "risk": "baixo",
+    "description": "Desativa atalho de Shift 5x e popups de teclas de aderência e alternância.",
+    "rules": [
+      {
+        "path": "HKCU:\\Control Panel\\Accessibility\\StickyKeys",
+        "name": "Flags",
+        "value": "506",
+        "default": "510"
+      },
+      {
+        "path": "HKCU:\\Control Panel\\Accessibility\\ToggleKeys",
+        "name": "Flags",
+        "value": "58",
+        "default": "62"
+      },
+      {
+        "path": "HKCU:\\Control Panel\\Accessibility\\Keyboard Response",
+        "name": "Flags",
+        "value": "122",
+        "default": "126"
+      }
+    ]
+  },
+  {
+    "id": "disable_usb_selective_suspend",
+    "title": "Desativar Suspensão Seletiva USB",
+    "category": "ENERGIA",
+    "risk": "baixo",
+    "description": "Impede o Windows de suspender portas USB de mouses, fones e teclados.",
+    "rules": []
+  },
+  {
+    "id": "disable_nic_interrupt_moderation",
+    "title": "Desativar Moderação de Interrupções de Rede",
+    "category": "LATENCIA",
+    "risk": "medio",
+    "warning": "Em conexões Gigabit/Multi-Gig, desativar aumenta uso de CPU/DPC.",
+    "description": "Processa pacotes imediatamente no adaptador de rede quando suportado pelo driver.",
+    "rules": []
+  },
+  {
+    "id": "disable_nic_eee",
+    "title": "Desativar Energy Efficient Ethernet (EEE)",
+    "category": "LATENCIA",
+    "risk": "baixo",
+    "description": "Impede o adaptador de rede cabeado de reduzir energia entre pacotes, quando suportado pelo driver.",
+    "rules": []
+  },
+  {
+    "id": "disable_wu_p2p",
+    "title": "Desativar Windows Update P2P",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Impede o Windows de usar seu upload para enviar atualizações para outros PCs na internet.",
+    "rules": [
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",
+        "name": "DODownloadMode",
+        "value": 0,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "classic_context_menu",
+    "title": "Menu de Contexto Clássico (Windows 11)",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Restaura o menu de contexto completo clássico no botão direito do Windows 11.",
+    "requiresWin11": true,
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",
+        "name": "",
+        "value": "",
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "enable_taskbar_end_task",
+    "title": "Opção 'Finalizar Tarefa' na Barra",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Adiciona a opção Finalizar Tarefa direto no clique direito dos ícones da barra de tarefas.",
+    "requiresWin11Taskbar": true,
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings",
+        "name": "TaskbarEndTask",
+        "value": 1,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_windows_ai",
+    "title": "Desativar Recursos de IA & Copilot",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Desativa políticas do Copilot, Recall e recursos generativos no Bloco de Notas/Paint.",
+    "requiresWin11": true,
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "value": 1,
+        "default": null
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+        "name": "TurnOffWindowsCopilot",
+        "value": 1,
+        "default": null
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+        "name": "DisableAIDataAnalysis",
+        "value": 1,
+        "default": null
+      },
+      {
+        "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint",
+        "name": "DisableCocreator",
+        "value": 1,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_start_recommendations",
+    "title": "Ocultar Recomendados no Iniciar",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Oculta seções de recomendados no Menu Iniciar via política (edições compatíveis).",
+    "requiresWin11": true,
+    "rules": [
+      {
+        "path": "HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "HideRecommendedSection",
+        "value": 1,
+        "default": null
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+        "name": "HideRecommendedSection",
+        "value": 1,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_wpbt",
+    "title": "Bloquear Injeção de Bloatware da BIOS (WPBT)",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Impede que o Windows execute instaladores injetados pela tabela ACPI WPBT da placa-mãe.",
+    "rules": [
+      {
+        "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager",
+        "name": "DisableWpbtExecution",
+        "value": 1,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "dxgi_flip_model",
+    "title": "Otimizações para jogos em janela",
+    "category": "GPU",
+    "risk": "baixo",
+    "requiresWin11": true,
+    "manualOnly": true,
+    "description": "Permite o modelo de apresentação flip em jogos DirectX 10 e 11 compatíveis, em janela ou sem bordas. Reinicie o jogo após mudar.",
+    "rules": [
+      {
+        "path": "HKCU:\\SOFTWARE\\Microsoft\\DirectX\\UserGpuPreferences",
+        "name": "DirectXUserGlobalSettings",
+        "value": "SwapEffectUpgradeEnable=1",
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_telemetry_tasks",
+    "title": "Desativar Tarefas de Telemetria do Windows",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Desativa tarefas agendadas de telemetria (Device Census, NetTrace, DiskDiagnostic).",
+    "rules": []
+  },
+  {
+    "id": "detailed_bsod",
+    "title": "Exibir Detalhes Completos na Tela Azul",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Exibe parâmetros detalhados na tela de erro crítica facilitando diagnósticos.",
+    "rules": [
+      {
+        "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+        "name": "DisplayParameters",
+        "value": 1,
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "powershell_telemetry_optout",
+    "title": "Desativar Telemetria do PowerShell",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Define POWERSHELL_TELEMETRY_OPTOUT=1 nas variáveis de ambiente.",
+    "rules": [
+      {
+        "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+        "name": "POWERSHELL_TELEMETRY_OPTOUT",
+        "value": "1",
+        "default": null
+      }
+    ]
+  },
+  {
+    "id": "disable_cross_device_sync",
+    "title": "Desativar Sincronização Cross-Device",
+    "category": "SISTEMA",
+    "risk": "baixo",
+    "description": "Desativa sincronização em nuvem da área de transferência e experiência compartilhada.",
+    "rules": [
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "name": "EnableCdp",
+        "value": 0,
+        "default": null
+      },
+      {
+        "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+        "name": "AllowCrossDeviceClipboard",
+        "value": 0,
+        "default": null
+      }
+    ]
+  }
+]

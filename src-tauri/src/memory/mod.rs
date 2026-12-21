@@ -195,3 +195,6 @@ fn startup_name(name: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+#[cfg(windows)]
+pub(crate) use {native::save, system::external};

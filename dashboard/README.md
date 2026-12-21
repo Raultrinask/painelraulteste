@@ -187,3 +187,22 @@ ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/auth-benc
 ```
 
 Antes da distribuição, valide em Windows com o portal de homologação o login, o cancelamento, a restauração após reabrir, a revogação durante o intervalo e a execução com e sem administrador. Para voltar ao Electron, encerre a sessão no Tauri e abra o painel anterior.
+
+## Otimizações do Windows no Tauri
+
+Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Seis ajustes ainda usam os scripts PowerShell incorporados ao aplicativo (HPET, Nagle, suspensão seletiva USB, moderação de interrupções, Ethernet econômica e tarefas de telemetria). Serviços, Discos e Benchmark FPS continuam em telas do Electron.
+
+Antes de alternar entre versões, reverta os ajustes que deseja desfazer no aplicativo de origem. O Tauri mantém cópias próprias em `optimization` no diretório local de dados do aplicativo. Restaurar padrões sem cópia pode substituir personalizações. A remoção da configuração de HPET é manual e não oferece reversão automática. O lote exige VIP e só inclui os seis ajustes permitidos por `batchTweaks.json`.
+
+### Verificação
+
+Em uma VM Windows com ponto de restauração, compare os valores antes e depois de aplicar e reverter um ajuste. Reinicie o aplicativo entre as operações para verificar a persistência da cópia. Confira também a preferência de GPU de um executável de teste e restaure o plano de energia original. Verifique as mensagens sem privilégios administrativos antes de testar operações elevadas.
+
+Para comparar a validação de 27 cópias válidas em memória, execute na raiz do projeto em Bash com as dependências instaladas.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --release --no-default-features --locked optimization::tests::benchmark -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/optimization-bench.cjs
+```
+
+Cada resultado representa a mediana por conjunto em 21 séries de 1.000 repetições após aquecimento. O Rust valida os valores na ordem do catálogo e o Electron procura as entradas. A medição exclui disco, Registro, IPC, renderização e PowerShell.

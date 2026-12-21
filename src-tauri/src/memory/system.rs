@@ -156,7 +156,7 @@ fn boolean(script: &'static str) -> Result<bool, String> {
         _ => Err("O Windows não confirmou o estado. Confira as permissões.".into()),
     }
 }
-fn external(uri: &str) -> ResultV {
+pub(crate) fn external(uri: &str) -> ResultV {
     let wide: Vec<u16> = uri.encode_utf16().chain([0]).collect();
     if unsafe {
         ShellExecuteW(

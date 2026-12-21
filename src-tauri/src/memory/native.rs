@@ -137,7 +137,7 @@ fn priority(h: HANDLE) -> Option<u32> {
         != 0)
         .then_some(p)
 }
-pub(super) fn save<T: Serialize>(file: &Path, data: &T) -> Result<(), String> {
+pub(crate) fn save<T: Serialize>(file: &Path, data: &T) -> Result<(), String> {
     let bytes = serde_json::to_vec(data).map_err(|e| e.to_string())?;
     let tmp = file.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
     let write = || -> std::io::Result<()> {

@@ -104,10 +104,14 @@ const TWEAK_ICONS = {
   disable_cross_device_sync: Radio,
 };
 
-export default function OptimizationHub() {
+export default function OptimizationHub({ nativePreview = false, canBatch = true } = {}) {
   const pageActive = usePageActive();
   const location = useLocation();
-  const navigate = useNavigate();
+  const route = useNavigate();
+  const navigate = path => {
+    if (!nativePreview) return route(path);
+    pushToast({ type: "info", title: "Módulo disponível no Electron", message: "Abra o painel Electron para acessar esta seção durante a migração." });
+  };
   const optimizations = useSystemStore((state) => state.optimizations);
   const loadOptimizations = useSystemStore((state) => state.loadOptimizations);
   const updateSingleTweakStatus = useSystemStore((state) => state.updateSingleTweakStatus);
@@ -236,8 +240,9 @@ export default function OptimizationHub() {
   const busy = Boolean(batchRunning || runningId || optimizations.isChecking || (!optimizations.lastChecked && !optimizations.error));
   const active = t => statuses[t.id]?.status === "applied";
   const ready = t => t.compatible !== false && statuses[t.id]?.status === "not-applied" && statuses[t.id]?.backup !== "invalid";
-  const allEligiblePending = allTweaks.filter(t => !t.isHardware && !t.troubleshooting && t.compatible !== false && statuses[t.id]?.status === "not-applied");
-  const allRevertableActive = allTweaks.filter(t => !t.isHardware && t.id !== "disable_hpet" && active(t));
+  const allEligiblePending = allTweaks.filter(t => !t.isHardware && !t.troubleshooting && ready(t) &&
+    !statuses[t.id]?.canRestore && (!nativePreview || batchTweaks.includes(t.id)));
+  const allRevertableActive = allTweaks.filter(t => !t.isHardware && t.id !== "disable_hpet" && active(t) && (!nativePreview || (batchTweaks.includes(t.id) && statuses[t.id]?.canRestore)));
   const balancedPlan = (optimizations.plans || []).find((p) => !p.raul && /equilibrado|balanced/i.test(p.name || "")) || (optimizations.plans || []).find((p) => !p.raul);
   const filters = [
     ["all","Todos",()=>true],
@@ -363,7 +368,7 @@ export default function OptimizationHub() {
         const channel = mode === "apply" ? "opt:apply" : useRevert ? "opt:revert" : "opt:resetDefault";
         const action = mode === "apply" ? "apply" : useRevert ? "revert" : "resetDefault";
         try {
-          const res = await window.api.invoke(channel, { ids: [item.id], action });
+          const res = await window.api.invoke(channel, { ids: [item.id], action, ...(nativePreview ? { batch: true } : {}) });
           const row = res?.results?.[0];
           if (row?.check) acceptCheck(row.check);
           const ok = Boolean(res?.ok);
@@ -415,22 +420,22 @@ export default function OptimizationHub() {
             <div><strong>{allTweaks.filter(t=>statuses[t.id]?.backup==="valid").length}</strong>Com backup válido</div>
           </div>
           <div className="opt-quick">
-            <button className="opt-button opt-primary" disabled={busy || !allEligiblePending.length} onClick={()=>runSequential("apply",allEligiblePending)}>
+            <button className="opt-button opt-primary" disabled={!canBatch || busy || !allEligiblePending.length} onClick={()=>runSequential("apply",allEligiblePending)}>
               <Zap size={14}/> Otimizar tudo ({allEligiblePending.length})
             </button>
-            <button className="opt-button" disabled={busy || !allRevertableActive.length} onClick={()=>setConfirmRevertAll(true)}>
+            <button className="opt-button" disabled={!canBatch || busy || !allRevertableActive.length} onClick={()=>setConfirmRevertAll(true)}>
               <Undo2 size={14}/> Reverter tudo ({allRevertableActive.length})
             </button>
           </div>
         </div>
-        <div className="opt-note"><ShieldCheck size={15}/> Cada ajuste é salvo individualmente e pode ser revertido ao estado anterior ou ao padrão oficial do Windows.</div>
+        <div className="opt-note"><ShieldCheck size={15}/> {nativePreview ? (canBatch ? "O lote inclui apenas os seis ajustes básicos. A reversão em lote usa backups válidos. A correção de HPET é individual e não tem reversão automática." : "As operações em lote requerem VIP. Confira cada ajuste antes de ativá-lo. A correção de HPET não tem reversão automática.") : "Cada ajuste é salvo individualmente e pode ser revertido ao estado anterior ou ao padrão oficial do Windows."}</div>
         {confirmRevertAll && (
           <div className="opt-confirm" style={{ marginTop: 12 }}>
             <strong>Reverter todos os {allRevertableActive.length} ajustes ativos?</strong>
-            <p>Ajustes com backup restauram o valor original; os demais voltam ao padrão oficial do Windows. O HPET não é alterado.</p>
+            <p>{nativePreview ? "Serão restaurados somente os ajustes básicos com backup válido." : "Ajustes com backup restauram o valor original. Os demais voltam ao padrão oficial do Windows. O HPET não é alterado."}</p>
             <div>
               <button className="opt-button" onClick={()=>setConfirmRevertAll(false)}>Cancelar</button>
-              <button className="opt-button opt-primary" disabled={busy} onClick={()=>runSequential("revert",allRevertableActive)}>Confirmar reversão</button>
+              <button className="opt-button opt-primary" disabled={!canBatch || busy} onClick={()=>runSequential("revert",allRevertableActive)}>Confirmar reversão</button>
             </div>
           </div>
         )}
@@ -508,7 +513,8 @@ export default function OptimizationHub() {
             const label=check.manualGameBar ? "Desfazer atalho" : check.canRestore ? (t.id==="disable_reserved_storage" ? "Restaurar reserva" : "Reverter") :
               t.id==="disable_reserved_storage" ? "Desativar reserva" : on && t.id==="sata" ? "Reaplicar" : "Ativar";
             const canResetDefault = on && !t.isHardware && t.id !== "disable_hpet" && !check.canRestore;
-            const disabledReason=!check.canRestore && unsupported ? (t.compatibilityReason && t.compatible===false ? t.compatibilityReason : "O hardware não oferece este ajuste.")
+            const disabledReason=nativePreview && invalid ? "Backup incompatível. O ajuste foi preservado."
+              : !check.canRestore && unsupported ? (t.compatibilityReason && t.compatible===false ? t.compatibilityReason : "O hardware não oferece este ajuste.")
               : on && t.id==="disable_hpet" ? "O Windows já usa o temporizador padrão. Não há reversão automática."
               : "";
             return <article key={t.id} className="opt-row" data-id={t.id}>

@@ -190,6 +190,23 @@ async fn memory_request(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn optimization_request(
+    app: tauri::AppHandle,
+    auth: tauri::State<'_, Session>,
+    channel: String,
+    payload: Value,
+) -> Result<Value, String> {
+    use tauri::Manager;
+    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let auth = auth.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        raul_dashboard::optimization::request(&auth, &dir, &channel, payload)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Session::default())
@@ -199,6 +216,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             auth_request,
             memory_request,
+            optimization_request,
             system_info,
             system_ping,
             hardware_info,

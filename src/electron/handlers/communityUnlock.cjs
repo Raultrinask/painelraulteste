@@ -203,12 +203,11 @@ function isCommunityEntitledViaSignedCache(app) {
 
 function readUnlockState(app) {
   const filePath = getUnlockStateFilePath(app);
-  const machineGuid = getMachineGuid();
-
   try {
     if (fs.existsSync(filePath)) {
       const state = JSON.parse(fs.readFileSync(filePath, "utf8"));
       if (state && state.isUnlocked === true) {
+        const machineGuid = getMachineGuid();
         const { verifyPayloadSignature, isValidEntitlementTimestamp } = require("./entitlements.cjs");
         const hasFields =
           state.hasCommunityFeedback === true &&
