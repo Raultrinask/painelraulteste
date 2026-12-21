@@ -28,9 +28,10 @@ class PaymentService {
    * Valida a assinatura HMAC-SHA256 do webhook sobre o Buffer exato da requisição
    */
   verifySignature(rawBody, signature, secret = this.webhookSecret) {
-    if (!secret || !signature || rawBody === undefined || rawBody === null) return false;
+    if (!secret || typeof signature !== "string" || rawBody === undefined || rawBody === null) return false;
     try {
-      const normalizedSig = String(signature).trim().replace(/^sha256=/i, "");
+      const normalizedSig = signature.trim().replace(/^sha256=/i, "");
+      if (!/^[a-f0-9]{64}$/.test(normalizedSig)) return false;
       const bodyBuffer = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), "utf8");
       const expectedHex = crypto.createHmac("sha256", secret).update(bodyBuffer).digest("hex");
 
@@ -68,9 +69,10 @@ class PaymentService {
       };
     }
 
+    // Requisições não autenticadas não devem alterar o banco nem o histórico de auditoria.
+    // Respostas HTTP 401/503 continuam disponíveis para monitoramento no servidor/proxy.
     const activeSecret = this.webhookSecret || getWebhookSecret();
     if (!activeSecret) {
-      this.db.logAudit("WEBHOOK_SECRET_MISSING", userId, { transactionId, gatewayName });
       return {
         ok: false,
         code: "WEBHOOK_SECRET_NOT_CONFIGURED",
@@ -79,7 +81,6 @@ class PaymentService {
     }
 
     if (!signature || rawBody === null || rawBody === undefined) {
-      this.db.logAudit("WEBHOOK_SIGNATURE_MISSING", userId, { transactionId, gatewayName });
       return {
         ok: false,
         code: "INVALID_SIGNATURE",
@@ -89,7 +90,6 @@ class PaymentService {
 
     const isValid = this.verifySignature(rawBody, signature, activeSecret);
     if (!isValid) {
-      this.db.logAudit("WEBHOOK_SIGNATURE_FAILED", userId, { transactionId, gatewayName });
       return {
         ok: false,
         code: "INVALID_SIGNATURE",

@@ -94,6 +94,12 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
     amountCents: 4990,
   });
 
+  const beforeRejectedWebhook = fs.readFileSync(db.dbPath);
+  const beforeAuditCount = db.data.audit_logs.length;
+  let rejectedWrites = 0;
+  const originalSave = db.save;
+  db.save = function (...args) { rejectedWrites++; return originalSave.apply(this, args); };
+
   const missingSig = await fetch(`${baseUrl}/api/webhooks/payment`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -107,6 +113,11 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
     body: hookBodyStr,
   });
   assert.equal(badSig.status, 401);
+  assert.equal(rejectedWrites, 0, "rejected requests must not persist");
+  assert.equal(db.data.audit_logs.length, beforeAuditCount);
+  assert.deepEqual(fs.readFileSync(db.dbPath), beforeRejectedWebhook);
+  assert.equal(db.getUserById(user.id).plan, "FREE");
+  db.save = originalSave;
 
   const okHook = await fetch(`${baseUrl}/api/webhooks/payment`, {
     method: "POST",
@@ -576,4 +587,32 @@ test("Hardening backend: guest matrix sem assinatura, sessão sem fallback de ha
     409
   );
   assert.equal(db.getUserById(userA.id).plan, "FREE");
+});
+
+test("Webhook sem configuração ou assinatura válida não altera o banco", async (t) => {
+  const { PaymentService } = require("../backend/src/services/paymentService.js");
+  const previousSecret = process.env.PAYMENT_WEBHOOK_SECRET;
+  delete process.env.PAYMENT_WEBHOOK_SECRET;
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.PAYMENT_WEBHOOK_SECRET;
+    else process.env.PAYMENT_WEBHOOK_SECRET = previousSecret;
+  });
+  // Qualquer acesso ao banco é uma falha neste caminho.
+  const db = new Proxy({}, {
+    get(_target, key) { assert.fail("unexpected database access: " + String(key)); },
+  });
+  const body = Buffer.from(JSON.stringify({ transactionId: "tx_test", userId: "test_user" }));
+  const common = { transactionId: "tx_test", userId: "test_user", rawBody: body };
+  const unconfigured = new PaymentService(db);
+  assert.equal((await unconfigured.processWebhookEvent(common)).code, "WEBHOOK_SECRET_NOT_CONFIGURED");
+  const service = new PaymentService(db, { webhookSecret: WEBHOOK_SECRET });
+  for (const signature of [null, "invalid", "0".repeat(64), ["0".repeat(64)]]) {
+    const result = await service.processWebhookEvent({ ...common, signature });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "INVALID_SIGNATURE");
+  }
+  const valid = crypto.createHmac("sha256", WEBHOOK_SECRET).update(body).digest("hex");
+  assert.equal(service.verifySignature(body, valid), true);
+  assert.equal(service.verifySignature(body, "sha256=" + valid), true);
+  assert.equal(service.verifySignature(Buffer.concat([body, Buffer.from(" ")]), valid), false);
 });
