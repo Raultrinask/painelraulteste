@@ -29,6 +29,7 @@ const NODE_TEST_SUITES = [
   "tests/auth-logout-loop.test.cjs",
   "tests/cleanup-and-backup.test.cjs",
   "tests/backend-http.test.cjs",
+  "tests/backend-proxy-security.test.cjs",
   "tests/powershell-scripts.test.cjs",
 ];
 

@@ -10,6 +10,7 @@
 // ============================================================
 
 const http = require("http");
+const net = require("net");
 const fs = require("fs");
 const path = require("path");
 const { createApiRouter } = require("./routes/api.js");
@@ -64,14 +65,31 @@ function resolveCorsOrigin(req) {
   );
   if (allowedOrigins.has(requestOrigin)) return requestOrigin;
 
-  try {
-    const parsed = new URL(requestOrigin);
-    if (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") {
-      return requestOrigin;
-    }
-  } catch (_) {}
-
+  // Somente origens explicitamente configuradas podem ler respostas no navegador.
   return null;
+}
+
+// Só confiar em X-Forwarded-For quando a conexão veio de um proxy autorizado.
+// O último endereço é o cliente adicionado pelo proxy mais próximo; nunca usar
+// o primeiro campo, que pode ter sido fornecido pelo próprio visitante.
+function normalizeClientIp(raw) {
+  const value = String(raw || "").trim();
+  const ip = value.startsWith("::ffff:") ? value.slice(7) : value;
+  return net.isIP(ip) ? ip : null;
+}
+function clientIpFromRequest(req) {
+  const peer = normalizeClientIp(req.socket?.remoteAddress) || "unknown";
+  if (process.env.TRUST_PROXY !== "1") return peer;
+
+  const trusted = new Set(
+    (process.env.TRUSTED_PROXY_IPS || "127.0.0.1,::1")
+      .split(",").map(normalizeClientIp).filter(Boolean)
+  );
+  if (!trusted.has(peer)) return peer;
+
+  const forwarded = req.headers?.["x-forwarded-for"];
+  if (typeof forwarded !== "string" || forwarded.length > 2048) return peer;
+  return normalizeClientIp(forwarded.split(",").at(-1)) || peer;
 }
 
 function createRateLimiter() {
@@ -165,11 +183,7 @@ function startServer(portOrOptions, customDb = null, options = {}) {
     }
 
     const method = (req.method || "GET").toUpperCase();
-    const forwardedFor = process.env.TRUST_PROXY === "1" ? req.headers?.["x-forwarded-for"] : null;
-    const clientIp =
-      typeof forwardedFor === "string" && forwardedFor.trim()
-        ? forwardedFor.split(",")[0].trim()
-        : String(req.socket?.remoteAddress || "127.0.0.1");
+    const clientIp = clientIpFromRequest(req);
 
     if (!resolvedOptions.disableRateLimit && !rateLimiter.checkLimit(clientIp, pathname)) {
       const corsOrigin = resolveCorsOrigin(req);
@@ -281,4 +295,6 @@ if (require.main === module) {
 module.exports = {
   startServer,
   loadEnvFile,
+  clientIpFromRequest,
+  resolveCorsOrigin,
 };
