@@ -202,6 +202,17 @@ function startServer(portOrOptions, customDb = null, options = {}) {
     const chunks = [];
     let totalBytes = 0;
     let aborted = false;
+    const bodyLimit = ["/api/auth/device-code", "/api/auth/device-poll", "/api/auth/device-confirm",
+      "/api/auth/pull-latest"].includes(pathname) ? 16 * 1024 : MAX_BODY_BYTES;
+    function rejectLargeBody() {
+      aborted = true;
+      chunks.length = 0;
+      if (!res.headersSent && !res.writableEnded) {
+        res.writeHead(413, { "Content-Type": "application/json; charset=utf-8", Connection: "close" });
+        res.end(JSON.stringify({ ok: false, error: "Payload excede o limite desta rota." }));
+      }
+      req.resume();
+    }
 
     req.on("error", () => {
       aborted = true;
@@ -213,17 +224,17 @@ function startServer(portOrOptions, customDb = null, options = {}) {
       }
     });
 
+    if (Number(req.headers["content-length"]) > bodyLimit) {
+      rejectLargeBody();
+      return;
+    }
+
     req.on("data", (chunk) => {
       if (aborted) return;
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       totalBytes += buf.length;
-      if (totalBytes > MAX_BODY_BYTES) {
-        aborted = true;
-        if (!res.headersSent && !res.writableEnded) {
-          res.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
-          res.end(JSON.stringify({ ok: false, error: "Payload excede o limite de 2MB." }));
-        }
-        req.destroy();
+      if (totalBytes > bodyLimit) {
+        rejectLargeBody();
         return;
       }
       chunks.push(buf);

@@ -978,6 +978,9 @@ function createApiRouter(customDb = null, options = {}) {
       if (err?.code === "INVALID_DEVICE_REQUEST") {
         return sendJson(400, { ok: false, error: err.message });
       }
+      if (err?.code === "DEVICE_CAPACITY") {
+        return sendJson(503, { ok: false, error: err.message });
+      }
       console.error("[API Router Erro]:", err?.message || err);
       return sendJson(500, { ok: false, error: "Erro interno no servidor." });
     }

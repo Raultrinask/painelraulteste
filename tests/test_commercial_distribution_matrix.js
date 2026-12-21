@@ -10,7 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const { Database } = require("../backend/src/db/database.js");
-const { AuthService } = require("../backend/src/services/authService.js");
+const { AuthService, computeS256Challenge } = require("../backend/src/services/authService.js");
 const { PaymentService } = require("../backend/src/services/paymentService.js");
 const { CommunityService, SUPREMACY_GUILD_ID, FEEDBACK_CHANNEL_ID } = require("../backend/src/services/communityService.js");
 const { EntitlementsService, GLOBAL_ENTITLEMENT_CATALOG } = require("../backend/src/services/entitlementsService.js");
@@ -97,6 +97,7 @@ async function runAll() {
     let userFree = null;
     let userVip = null;
     let deviceCode = null;
+    const deviceVerifier = crypto.randomBytes(32).toString("hex");
     let sessionToken = null;
 
     // CENÁRIO 1: Novo Usuário FREE
@@ -132,7 +133,7 @@ async function runAll() {
 
     // CENÁRIO 3: Primeira Abertura do Aplicativo Desktop
     await runScenario(3, "Primeira abertura do app e geração de device code", () => {
-      const req = authService.requestDeviceCode({ deviceName: "PC-TEST-01", machineGuid: "guid-1234" });
+      const req = authService.requestDeviceCode({ deviceName: "PC-TEST-01", machineGuid: "guid-1234", codeChallenge: computeS256Challenge(deviceVerifier) });
       assert.ok(req.code);
       assert.match(req.code, /^[A-F0-9]{16}$/i);
       assert.ok(req.deepLink.startsWith("rauloptimizer://auth?code="));
@@ -145,13 +146,13 @@ async function runAll() {
       assert.strictEqual(authRes.ok, true);
       assert.ok(authRes.sessionToken);
 
-      const pollRes = authService.pollDeviceCode(deviceCode);
+      const pollRes = authService.pollDeviceCode(deviceCode, deviceVerifier);
       assert.strictEqual(pollRes.status, "AUTHORIZED");
       assert.strictEqual(pollRes.sessionToken, authRes.sessionToken);
       sessionToken = authRes.sessionToken;
 
       // Consumo único: segunda coleta deve retornar USED
-      const replayRes = authService.pollDeviceCode(deviceCode);
+      const replayRes = authService.pollDeviceCode(deviceCode, deviceVerifier);
       assert.strictEqual(replayRes.status, "USED");
 
       const sessionValidation = authService.validateSession(sessionToken);
