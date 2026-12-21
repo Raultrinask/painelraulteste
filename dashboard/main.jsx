@@ -111,7 +111,7 @@ function Dashboard({ active }) {
 }
 
 function App() {
-  const { account, restore, refresh, logout } = useSession();
+  const { account, restore, refresh, logout, isLoading } = useSession();
   useEffect(() => { void restore(); }, [restore]);
   useEffect(() => {
     if (!account?.authenticated || account.guest) return;
@@ -123,6 +123,7 @@ function App() {
     };
   }, [account?.authenticated, account?.guest, refresh]);
   useStandbyAutoRunner(account?.automatic === true, "automatic");
+  if (!account && isLoading) return <div role="status" className="grid h-full place-items-center">Abrindo painel…</div>;
   if (!account) return <LoginScreen useSession={useSession} />;
   return <Panel account={account} logout={logout} />;
 }
@@ -143,8 +144,8 @@ function Panel({ account, logout }) {
                 setTab(name);
               }}>{name}</button>)}
           <div className="ml-auto flex min-w-0 items-center gap-2 text-xs">
-            <span className="truncate" title={account.name}>{account.name} · {account.offline ? "Offline" : account.vip ? "VIP" : "Grátis"}</span>
-            <button className="btn-ghost" onClick={logout}>Sair</button>
+            <span className="truncate" title={account.name}>{account.name} · {account.localOnly ? "Modo local" : account.offline ? "Offline" : account.vip ? "VIP" : "Grátis"}</span>
+            {!account.localOnly && <button className="btn-ghost" onClick={logout}>Sair</button>}
           </div>
         </nav>
         <div className="flex-1 min-h-0">

@@ -34,12 +34,42 @@ fn origin(value: &str) -> Result<Url, String> {
     }
     Ok(u)
 }
-fn api() -> Result<Url, String> {
-    origin(
-        option_env!("RAUL_API_URL")
-            .or(option_env!("RAUL_PORTAL_API"))
-            .unwrap_or("http://127.0.0.1:3001"),
+fn endpoints(
+    api: Option<&str>,
+    portal: Option<&str>,
+    dev: bool,
+) -> Result<Option<(Url, Url)>, String> {
+    let fallback = if dev {
+        Some("http://127.0.0.1:3001")
+    } else {
+        None
+    };
+    let Some(base) = api.or(portal).or(fallback) else {
+        return Ok(None);
+    };
+    let api = origin(base)?;
+    let site = origin(portal.unwrap_or(base))?;
+    if !dev
+        && [&api, &site].iter().any(|u| {
+            u.scheme() != "https"
+                || matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+        })
+    {
+        return Err("O instalador requer endereços HTTPS públicos.".into());
+    }
+    Ok(Some((api, site)))
+}
+fn configured() -> Result<Option<(Url, Url)>, String> {
+    endpoints(
+        option_env!("RAUL_API_URL").or(option_env!("RAUL_PORTAL_API")),
+        option_env!("RAUL_PORTAL_URL"),
+        cfg!(debug_assertions),
     )
+}
+fn api() -> Result<Url, String> {
+    configured()?
+        .map(|(base, _)| base)
+        .ok_or("Esta edição funciona somente no modo local.".into())
 }
 static HTTP: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::AgentBuilder::new()
@@ -163,8 +193,8 @@ impl Auth {
         Ok(s)
     }
     fn login(&self, dir: &Path) -> Reply {
-        let base = api()?;
-        let mut site = origin(option_env!("RAUL_PORTAL_URL").unwrap_or("http://127.0.0.1:3001"))?;
+        let (base, mut site) =
+            configured()?.ok_or("Esta edição funciona somente no modo local.")?;
         let generation = {
             let mut s = self.lock()?;
             s.reset();
@@ -310,6 +340,16 @@ impl Auth {
         }
         Ok(s.view())
     }
+    fn local_session(&self) -> Reply {
+        // Sem portal, o instalador abre o painel básico sem acessar o cofre do usuário.
+        let mut s = self.lock()?;
+        s.reset();
+        s.guest = true;
+        s.name = "Convidado Local".into();
+        let mut view = s.view();
+        view["localOnly"] = json!(true);
+        Ok(view)
+    }
     pub fn command(&self, dir: &Path, action: &str) -> Reply {
         match action {
             "login" => self.login(dir),
@@ -318,6 +358,7 @@ impl Auth {
                     .store(true, std::sync::atomic::Ordering::Relaxed);
                 Ok(self.lock()?.view())
             }
+            "restore" | "refresh" if configured()?.is_none() => self.local_session(),
             "restore" | "refresh" => self.refresh(dir, action == "restore"),
             "guest" | "logout" | "cancel" => {
                 let (old, view) = {

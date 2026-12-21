@@ -9,6 +9,7 @@
     "dashboard:dev": "vite dashboard --config dashboard/vite.config.mjs",
     "dashboard:build": "vite build dashboard --config dashboard/vite.config.mjs",
     "dashboard:tauri": "npx --yes @tauri-apps/cli@2.13.1 dev",
+    "dashboard:installer": "npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis --target x86_64-pc-windows-msvc",
     "dashboard:release": "npx --yes @tauri-apps/cli@2.13.1 build --no-bundle",
     "dev": "concurrently -k npm:dev:backend npm:dev:vite npm:dev:electron",
     "dev:backend": "node backend/src/server.js",

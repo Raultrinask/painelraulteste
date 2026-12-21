@@ -2,6 +2,14 @@
 
 Aplicativo desktop em **Electron + React + Vite + Tailwind** para manutenção, limpeza segura, diagnósticos reais de hardware/BIOS, roteamento/DNS e otimização do Windows, com servidor de autenticação e entitlements assinado com **Ed25519**.
 
+## Instalação da prévia para Windows x64
+
+Quando houver uma versão publicada, baixe o arquivo `-setup.exe` do **Raul Dashboard** na seção **Releases** do repositório. Abra o instalador, clique em **Instalar** e, ao concluir, abra **Raul Dashboard** pelo menu Iniciar. O instalador inclui o WebView2. O usuário não precisa instalar Node.js, Rust ou ferramentas de desenvolvimento.
+
+A edição local abre diretamente como convidado. Na edição conectada, entre pelo site ou escolha **Continuar como convidado**. Algumas alterações no sistema exigem permissão de administrador. A prévia ainda não inclui todas as telas do Electron.
+
+Consulte o [guia de distribuição](dashboard/README.md) para gerar o instalador.
+
 ## Funcionalidades
 
 - **Dashboard & Diagnóstico Real**: leitura de CPU, RAM, GPU, armazenamento e status real de tweaks sem placebos.

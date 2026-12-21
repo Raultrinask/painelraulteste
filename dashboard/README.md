@@ -2,7 +2,21 @@
 
 A prévia compartilha os componentes React e os estilos do painel Electron. O Dashboard oferece consultas e monitoramento. A aba Limpeza pode excluir arquivos permanentemente no Windows. A versão Electron continua disponível com `npm run dev`. O processo Rust autentica a sessão pelo portal e verifica as permissões assinadas.
 
-## Executar no Windows x64
+## Instalar e abrir
+
+A prévia é destinada ao Windows 10 ou 11 x64. Execute o arquivo terminado em `-setup.exe`, siga o assistente em português e abra **Raul Dashboard** no menu Iniciar. A instalação é por usuário. O pacote inclui o instalador offline do WebView2, o que aumenta o download e dispensa a instalação manual desse componente.
+
+Quando aparecer **Modo local**, os recursos básicos já estão disponíveis. Na edição conectada, escolha **Entrar pelo site** para usar a conta ou **Continuar como convidado**. O acesso à conta exige internet. Para ajustes que precisam de elevação, feche o painel e use **Executar como administrador** no menu Iniciar se tiver essa permissão.
+
+## Gerar o instalador no Windows x64
+
+Estas etapas são para quem distribui o aplicativo. Prepare o ambiente de desenvolvimento descrito abaixo e instale as dependências do projeto. Execute `npm run dashboard:installer` na raiz. O pacote fica em `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Distribua somente o arquivo terminado em `-setup.exe`.
+
+- Sem variáveis do portal, o pacote abre como convidado local, sem ler o cofre de sessões. Recursos de conta ficam indisponíveis.
+- Para uma distribuição conectada, defina `RAUL_API_URL` e `RAUL_PORTAL_URL` no ambiente de compilação com as origens HTTPS oficiais. Se o site e a API compartilham a mesma origem, basta definir uma delas. Nunca inclua chaves privadas no aplicativo.
+- Antes de publicar, assine o instalador e teste em um Windows limpo com conta padrão. Verifique a primeira abertura sem rede, os atalhos, a atualização e a desinstalação. Na edição conectada, teste também a autorização pelo navegador e o retorno à conta ao reabrir.
+
+## Desenvolvimento no Windows x64
 
 Instale os [pré-requisitos do Tauri 2](https://v2.tauri.app/start/prerequisites/), incluindo Rust estável com MSVC, ferramentas de compilação C++, Windows SDK e WebView2, além do Node.js com npm. Na raiz do projeto, execute os comandos abaixo. A primeira execução baixa a CLI e as dependências Rust.
 
@@ -165,7 +179,7 @@ node --test tests/memory-policy.test.cjs tests/ram-saver.test.cjs tests/startup7
 
 A prévia usa a mesma tela React do Electron. No Windows, **Entrar pelo site** abre o navegador padrão. O Rust solicita um código ao portal e consulta a autorização com PKCE S256 durante até cinco minutos. **Sincronizar agora** antecipa a consulta. O login dispensa um servidor de retorno no computador.
 
-O portal deve estar em execução separadamente. Por padrão, as duas origens usam `http://127.0.0.1:3001`. Para outro ambiente, defina `RAUL_API_URL` e `RAUL_PORTAL_URL` antes de compilar o Tauri. Use origens HTTPS sem caminho fora do ambiente local. A prévia não inicia o servidor Node automaticamente.
+No desenvolvimento, o portal deve estar em execução separadamente. Por padrão, as duas origens usam `http://127.0.0.1:3001`. Para outro ambiente, defina `RAUL_API_URL` e `RAUL_PORTAL_URL` antes de compilar o Tauri. Use origens HTTPS sem caminho fora do ambiente local. A prévia não inicia o servidor Node automaticamente.
 
 O token é guardado pelo DPAPI do usuário do Windows, separado dos dados do Electron. O React recebe somente os dados de apresentação e as permissões. A restauração requer validação pelo servidor. Ao perder a conexão durante uma sessão, a prévia suspende as permissões restritas. **Sair** limpa a sessão local e tenta encerrar a sessão remota.
 

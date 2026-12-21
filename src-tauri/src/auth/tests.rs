@@ -136,3 +136,21 @@ fn portal_transport_uses_bearer_and_rejects_redirects() {
     }
     server.join().unwrap();
 }
+
+#[test]
+fn installer_starts_locally_without_portal() {
+    assert!(endpoints(None, None, false).unwrap().is_none());
+    assert!(endpoints(None, None, true).unwrap().is_some());
+    assert!(endpoints(Some("http://localhost:3001"), None, false).is_err());
+    let (base, site) = endpoints(None, Some("https://example.org"), false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(base, site);
+    let auth = Auth::default();
+    let v = auth.local_session().unwrap();
+    assert_eq!(v["guest"], true);
+    assert_eq!(v["localOnly"], true);
+    assert_eq!(v["vip"], false);
+    assert_eq!(v["automatic"], false);
+    assert!(auth.check("apps.advanced_management").is_err());
+}
