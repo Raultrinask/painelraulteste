@@ -90,3 +90,74 @@ test("newer release without a digest is reported as blocked, not up to date", as
     globalThis.fetch = originalFetch;
   }
 });
+
+test("a failed retry invalidates the previous verified download before any new request", async () => {
+  const content = Buffer.from("only-a-test-fixture-not-an-executable");
+  const asset = {
+    name: "Painel-Otimizador-Setup-7.6.7.exe", browser_download_url: url,
+    size: content.length, digest: "sha256:" + crypto.createHash("sha256").update(content).digest("hex"),
+  };
+  const release = { tag_name: "v7.6.7", assets: [asset] };
+  const originalFetch = globalThis.fetch;
+  const originalMkdtemp = fs.mkdtempSync;
+  let directory, failMetadata = false, quitCalls = 0;
+  fs.mkdtempSync = (...args) => { directory = originalMkdtemp(...args); return directory; };
+  globalThis.fetch = async input => {
+    if (String(input).startsWith("https://api.github.com/")) {
+      if (failMetadata) throw new Error("metadata unavailable");
+      return { ok: true, status: 200, json: async () => [release] };
+    }
+    return { ok: true, status: 200, body: new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(content)); controller.close(); },
+    }) };
+  };
+  try {
+    const handlers = new Map();
+    registerPanelUpdateHandlers({ handle: (name, fn) => handlers.set(name, fn) },
+      { getVersion: () => "7.6.6", quit: () => { quitCalls++; } }, () => null);
+    assert.equal((await handlers.get("panel-update:download")()).ok, true);
+    assert.equal(fs.existsSync(path.join(directory, asset.name)), true);
+    failMetadata = true;
+    assert.equal((await handlers.get("panel-update:download")()).ok, false);
+    assert.equal(fs.existsSync(directory), false, "old staging must be discarded");
+    assert.match((await handlers.get("panel-update:install")()).error, /Baixe a atualização/);
+    assert.equal(quitCalls, 0);
+    failMetadata = false;
+    assert.equal((await handlers.get("panel-update:check")()).downloaded, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.mkdtempSync = originalMkdtemp;
+    if (directory) fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("cancel aborts the initial metadata request and releases the download lock", async () => {
+  const originalFetch = globalThis.fetch;
+  let observedSignal, calls = 0;
+  globalThis.fetch = async (_url, options) => {
+    calls++;
+    observedSignal = options?.signal;
+    assert.ok(observedSignal instanceof AbortSignal);
+    return new Promise((resolve, reject) => {
+      if (observedSignal.aborted) reject(observedSignal.reason);
+      else observedSignal.addEventListener("abort", () => reject(observedSignal.reason), { once: true });
+    });
+  };
+  try {
+    const handlers = new Map();
+    registerPanelUpdateHandlers({ handle: (name, fn) => handlers.set(name, fn) },
+      { getVersion: () => "7.6.6" }, () => null);
+    const pending = handlers.get("panel-update:download")();
+    assert.equal(calls, 1);
+    assert.equal((await handlers.get("panel-update:cancel")()).ok, true);
+    assert.equal(observedSignal.aborted, true);
+    const cancelled = await pending;
+    assert.equal(cancelled.ok, false);
+    assert.equal(cancelled.cancelled, true);
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => [] });
+    assert.match((await handlers.get("panel-update:download")()).error, /Nenhuma versão/);
+    assert.equal((await handlers.get("panel-update:check")()).downloading, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

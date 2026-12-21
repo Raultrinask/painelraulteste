@@ -27,6 +27,8 @@ const state = {
   received: 0,
   total: 0,
   file: null,
+  directory: null,
+  size: null,
   digest: null,
   installing: false,
   version: null,
@@ -85,13 +87,17 @@ function summarize(release) {
   };
 }
 
-async function fetchReleases() {
-  const res = await doFetch(API_URL);
+async function fetchReleases(signal = null) {
+  const timeout = AbortSignal.timeout(15_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const res = await doFetch(API_URL, { signal: requestSignal });
+  requestSignal.throwIfAborted();
   if (res.status === 403 || res.status === 429) {
     throw new Error("O GitHub limitou as consultas por agora. Tente de novo em alguns minutos.");
   }
   if (!res.ok) throw new Error(`O GitHub respondeu com erro ${res.status}.`);
   const list = await res.json();
+  requestSignal.throwIfAborted();
   if (!Array.isArray(list)) throw new Error("Resposta inesperada do GitHub.");
   return list
     .filter((r) => r && !r.draft && !r.prerelease && parseVersion(r.tag_name))
@@ -119,48 +125,60 @@ function sendProgress(getWin) {
   } catch (_) {}
 }
 
-function updateDir() {
-  return path.join(os.tmpdir(), "raul-otimizacao-update");
+// Only discard a staging directory created by this process. Reset authorization
+// first so that a failed retry cannot expose a stale installer to the renderer.
+function discardDownload() {
+  const directory = state.directory;
+  state.directory = null;
+  state.file = null;
+  state.digest = null;
+  state.size = null;
+  state.version = null;
+  state.received = 0;
+  state.total = 0;
+  if (directory) {
+    try { fs.rmSync(directory, { recursive: true, force: true }); } catch (_) {}
+  }
 }
 
 async function downloadLatest(app, getWin) {
-  if (state.downloading || state.installing) return { ok: false, error: "Um download já está em andamento." };
+  if (state.downloading || state.installing) {
+    return { ok: false, error: "Uma atualização já está em andamento." };
+  }
 
   state.downloading = true;
   state.controller = new AbortController();
-  try {
-  const releases = await fetchReleases();
-  const latest = releases[0];
-  if (!latest) return { ok: false, error: "Nenhuma versão publicada foi encontrada." };
-  const version = String(latest.tag_name).replace(/^v/i, "");
-  if (compareVersions(version, currentVersion(app)) <= 0) {
-    return { ok: false, error: "Você já está na versão mais recente." };
-  }
-  const installer = pickInstaller(latest);
-  if (!installer) return { ok: false, error: "Esta versão não possui um instalador com SHA-256 válido publicado." };
-
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-otimizacao-update-"));
-  const safeName = installer.name.replace(/[^A-Za-z0-9._-]/g, "_");
-  const target = path.join(dir, safeName);
-  const partial = `${target}.part`;
-
-  state.downloading = true;
-  state.received = 0;
-  state.total = installer.size;
-  state.file = null;
-  state.digest = null;
-  state.version = version;
-  sendProgress(getWin);
-
-  const hash = crypto.createHash("sha256");
+  const signal = state.controller.signal;
   let out = null;
   try {
+    discardDownload();
+    sendProgress(getWin);
+    const releases = await fetchReleases(signal);
+    signal.throwIfAborted();
+    const latest = releases[0];
+    if (!latest) return { ok: false, error: "Nenhuma versão publicada foi encontrada." };
+    const version = String(latest.tag_name).replace(/^v/i, "");
+    if (compareVersions(version, currentVersion(app)) <= 0) {
+      return { ok: false, error: "Você já está na versão mais recente." };
+    }
+    const installer = pickInstaller(latest);
+    if (!installer) return { ok: false, error: "Esta versão não possui um instalador com SHA-256 válido publicado." };
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-otimizacao-update-"));
+    state.directory = dir;
+    const safeName = installer.name.replace(/[^A-Za-z0-9._-]/g, "_");
+    const target = path.join(dir, safeName);
+    const partial = target + ".part";
+    state.total = installer.size;
+    sendProgress(getWin);
+
+    const hash = crypto.createHash("sha256");
     const res = await doFetch(installer.url, {
-      signal: state.controller.signal,
+      signal,
       headers: { Accept: "application/octet-stream" },
     });
-    if (!res.ok || !res.body) throw new Error(`Falha no download (erro ${res.status}).`);
-
+    signal.throwIfAborted();
+    if (!res.ok || !res.body) throw new Error("Falha no download (erro " + res.status + ").");
     out = fs.createWriteStream(partial, { flags: "wx", mode: 0o600 });
     let lastSent = 0;
     const meter = new Transform({
@@ -175,28 +193,26 @@ async function downloadLatest(app, getWin) {
         callback(null, chunk);
       },
     });
-    await pipeline(Readable.fromWeb(res.body), meter, out, { signal: state.controller.signal });
+    await pipeline(Readable.fromWeb(res.body), meter, out, { signal });
     out = null;
-
-    if (installer.size && state.received !== installer.size) {
+    signal.throwIfAborted();
+    if (state.received !== installer.size) {
       throw new Error("O arquivo baixado veio incompleto. Tente de novo.");
     }
-    const digest = hash.digest("hex");
-    if (installer.sha256 && digest !== installer.sha256) {
+    if (hash.digest("hex") !== installer.sha256) {
       throw new Error("A verificação de integridade (SHA-256) falhou. O arquivo foi descartado.");
     }
-
-    try { fs.rmSync(target, { force: true }); } catch (_) {}
     fs.renameSync(partial, target);
     state.file = target;
     state.digest = installer.sha256;
-    return { ok: true, version, verified: Boolean(installer.sha256) };
+    state.size = installer.size;
+    state.version = version;
+    return { ok: true, version, verified: true };
   } catch (err) {
     try { out?.destroy(); } catch (_) {}
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
-    const aborted = err?.name === "AbortError" || state.controller?.signal?.aborted;
+    discardDownload();
+    const aborted = signal.aborted;
     return { ok: false, cancelled: aborted, error: aborted ? "Download cancelado." : err?.message || "Falha no download." };
-  }
   } finally {
     state.downloading = false;
     state.controller = null;
@@ -248,23 +264,42 @@ function registerPanelUpdateHandlers(ipcMain, app, getWin) {
       return { ok: false, error: "Baixe a atualização antes de instalar." };
     }
     state.installing = true;
+    let launched = false;
     try {
       const stat = fs.lstatSync(file);
-      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Instalador inválido.");
+      if (!stat.isFile() || stat.isSymbolicLink() || !Number.isSafeInteger(state.size) ||
+          stat.size !== state.size || compareVersions(state.version, currentVersion(app)) <= 0) {
+        throw new Error("Integridade do instalador comprometida ou versão inválida. Baixe novamente.");
+      }
       const hash = crypto.createHash("sha256");
-      for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
-      if (hash.digest("hex") !== state.digest) throw new Error("Integridade do instalador comprometida. Baixe novamente.");
+      let verifiedBytes = 0;
+      for await (const chunk of fs.createReadStream(file)) {
+        verifiedBytes += chunk.length;
+        if (verifiedBytes > state.size) throw new Error("Integridade do instalador comprometida. Baixe novamente.");
+        hash.update(chunk);
+      }
+      if (verifiedBytes !== state.size || hash.digest("hex") !== state.digest) {
+        throw new Error("Integridade do instalador comprometida. Baixe novamente.");
+      }
       const child = spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false });
       await new Promise((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
       child.unref();
+      launched = true;
+      // Consume the verified installer before reporting success, preventing a
+      // second IPC launch during the interval before the application closes.
+      state.file = null;
+      state.digest = null;
+      state.size = null;
       setTimeout(() => {
         try { app?.quit?.(); } catch (_) {}
+        finally { state.installing = false; }
       }, 600);
       return { ok: true };
     } catch (err) {
+      discardDownload();
       return { ok: false, error: err?.message || "Não foi possível abrir o instalador." };
     } finally {
-      state.installing = false;
+      if (!launched) state.installing = false;
     }
   });
 }
