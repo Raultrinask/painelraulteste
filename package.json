@@ -101,5 +101,11 @@
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     }
+  },
+  "overrides": {
+    "tar": "8.1.12",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    }
   }
 }
