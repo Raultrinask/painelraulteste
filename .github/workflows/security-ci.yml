@@ -1,0 +1,46 @@
+name: Security and regression validation
+on:
+  push:
+    branches:
+      - security/hardening-upstream-v7-6-7
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies without running third-party install scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Security regression tests
+        run: node --test tests/security-updater.test.cjs tests/security-ipc.test.cjs tests/backend-http.test.cjs
+      - name: Static validation
+        run: npm run check
+      - name: Full regression suite
+        run: npm test
+      - name: Frontend build
+        run: npm run build
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=high
