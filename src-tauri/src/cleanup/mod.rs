@@ -29,6 +29,13 @@ struct Task {
 }
 static TASKS: LazyLock<Vec<Task>> =
     LazyLock::new(|| serde_json::from_str(include_str!("tasks.json")).expect("catálogo inválido"));
+pub fn permission(id: &str) -> &'static str {
+    match id {
+        "error_reports" | "delivery_optim" => "cleanup.deep_scan",
+        "gpu_cache" | "app_steam_cache" | "app_epic_cache" => "cleanup.advanced_clean",
+        _ => "cleanup.basic_clean",
+    }
+}
 pub fn catalog() -> Value {
     let mut levels = json!({});
     for (i, name) in ["leve", "media", "profunda"].iter().enumerate() {
@@ -256,6 +263,7 @@ fn collect(root: PathBuf, id: &str, g: &mut Group, budget: &mut Budget) -> Resul
 
 #[cfg(any(windows, test))]
 fn scan(
+    advanced: bool,
     roots: &Roots,
     bin: Option<(u64, u64)>,
     budget: &mut Budget,
@@ -267,6 +275,9 @@ fn scan(
     let mut items = vec![];
     let mut skipped = 0;
     for t in TASKS.iter() {
+        if !advanced && permission(&t.task_id) != "cleanup.basic_clean" {
+            continue;
+        }
         budget.check()?;
         let mut g = Group::default();
         if t.task_id == "recycle_bin" {
@@ -419,7 +430,7 @@ impl Cleaner {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed)
     }
-    pub fn scan(&self) -> Result<Value, String> {
+    pub fn scan(&self, advanced: bool) -> Result<Value, String> {
         let mut state = self
             .plan
             .try_lock()
@@ -429,6 +440,7 @@ impl Cleaner {
         #[cfg(windows)]
         {
             let (plan, data) = scan(
+                advanced,
                 &windows::roots()?,
                 windows::bin(),
                 &mut Budget::new(&self.cancel, 180),
@@ -436,6 +448,8 @@ impl Cleaner {
             *state = Some(plan);
             Ok(data)
         }
+        #[cfg(not(windows))]
+        let _ = advanced;
         #[cfg(not(windows))]
         Err("A limpeza de arquivos requer Windows.".into())
     }

@@ -33,11 +33,11 @@ export const useStandbyAutoStore = create((set, get) => ({
     });
   },
 
-  runNow: async ({ silent = false } = {}) => {
+  runNow: async ({ silent = false, action = "run" } = {}) => {
     if (!window.api?.invoke || get().running) return null;
     set({ running: true, lastError: null });
     try {
-      const res = await window.api.invoke("memory:standbylist", "run");
+      const res = await window.api.invoke("memory:standbylist", action);
       if (!res?.ok) {
         const msg = res?.needsAdmin
           ? "Execute o painel como Administrador para limpar a Standby List automaticamente."
@@ -77,7 +77,7 @@ export const useStandbyAutoStore = create((set, get) => ({
   },
 }));
 
-export function useStandbyAutoRunner(active = true) {
+export function useStandbyAutoRunner(active = true, action = "run") {
   const enabled = useStandbyAutoStore((s) => s.enabled);
   const runNow = useStandbyAutoStore((s) => s.runNow);
 
@@ -90,9 +90,9 @@ export function useStandbyAutoRunner(active = true) {
       const state = useStandbyAutoStore.getState();
       if (!state.enabled || state.running) return;
       if (state.nextRunAt && Date.now() >= state.nextRunAt) {
-        void runNow({ silent: true });
+        void runNow({ silent: true, action });
       }
     }, 1000);
     return () => clearInterval(tick);
-  }, [active, enabled, runNow]);
+  }, [active, enabled, runNow, action]);
 }

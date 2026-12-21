@@ -9,15 +9,15 @@ import { RaulWordmark } from "./RaulLogo.jsx";
 import { useAuthStore } from "../store/authStore.js";
 import { BRANDING } from "../config/branding.js";
 
-export default function LoginScreen() {
-  const loginViaWebsite = useAuthStore((s) => s.loginViaWebsite);
-  const cancelWebLogin = useAuthStore((s) => s.cancelWebLogin);
-  const loginAsGuest = useAuthStore((s) => s.loginAsGuest);
-  const isWaitingWebAuth = useAuthStore((s) => s.isWaitingWebAuth);
-  const isLoading = useAuthStore((s) => s.isLoading);
-  const error = useAuthStore((s) => s.error);
-  const clearError = useAuthStore((s) => s.clearError);
-  const pullLatestLogin = useAuthStore((s) => s.pullLatestLogin);
+export default function LoginScreen({ useSession = useAuthStore } = {}) {
+  const loginViaWebsite = useSession((s) => s.loginViaWebsite);
+  const cancelWebLogin = useSession((s) => s.cancelWebLogin);
+  const loginAsGuest = useSession((s) => s.loginAsGuest);
+  const isWaitingWebAuth = useSession((s) => s.isWaitingWebAuth);
+  const isLoading = useSession((s) => s.isLoading);
+  const error = useSession((s) => s.error);
+  const clearError = useSession((s) => s.clearError);
+  const pullLatestLogin = useSession((s) => s.pullLatestLogin);
 
   const [isSyncing, setIsSyncing] = useState(false);
 

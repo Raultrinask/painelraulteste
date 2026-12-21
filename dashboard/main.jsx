@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Hardware, Diagnostic } from "./Hardware.jsx";
+import LoginScreen from "../src/components/LoginScreen.jsx";
+import { useSession } from "./session.js";
+import { useStandbyAutoRunner } from "../src/lib/standbyAuto.js";
 import { MemoryRouter } from "react-router-dom";
 import Memory from "../src/pages/Memory.jsx";
 import ToastHost from "../src/components/ToastHost.jsx";
@@ -106,6 +109,23 @@ function Dashboard({ active }) {
 }
 
 function App() {
+  const { account, restore, refresh, logout } = useSession();
+  useEffect(() => { void restore(); }, [restore]);
+  useEffect(() => {
+    if (!account?.authenticated || account.guest) return;
+    const id = setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [account?.authenticated, account?.guest, refresh]);
+  useStandbyAutoRunner(account?.automatic === true, "automatic");
+  if (!account) return <LoginScreen useSession={useSession} />;
+  return <Panel account={account} logout={logout} />;
+}
+
+function Panel({ account, logout }) {
   const [tab, setTab] = useState("Dashboard");
   const [visited, setVisited] = useState(false);
   return (
@@ -118,13 +138,17 @@ function App() {
                 if (name === "Limpeza") setVisited(true);
                 setTab(name);
               }}>{name}</button>)}
+          <div className="ml-auto flex min-w-0 items-center gap-2 text-xs">
+            <span className="truncate" title={account.name}>{account.name} · {account.offline ? "Offline" : account.vip ? "VIP" : "Grátis"}</span>
+            <button className="btn-ghost" onClick={logout}>Sair</button>
+          </div>
         </nav>
         <div className="flex-1 min-h-0">
           <div hidden={tab !== "Dashboard"} className="h-full"><Dashboard active={tab === "Dashboard"} /></div>
           {visited && <div hidden={tab !== "Limpeza"} className="h-full overflow-auto p-6">
             <Cleanup api={cleanupApi} />
           </div>}
-          {tab === "Memória RAM" && <div className="h-full overflow-auto p-6"><Memory automaticAvailable={false} /></div>}
+          {tab === "Memória RAM" && <div className="h-full overflow-auto p-6"><Memory automaticAvailable={account.automatic === true} /></div>}
         </div>
         <ToastHost />
       </div>

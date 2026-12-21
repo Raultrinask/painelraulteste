@@ -21,6 +21,7 @@ impl Fixture {
     }
     fn plan(&self) -> Plan {
         scan(
+            true,
             &self.roots(),
             None,
             &mut Budget::new(&AtomicBool::new(false), 180),
@@ -60,6 +61,7 @@ fn catalog_and_filters() {
     f.file("local/Microsoft/Windows/Explorer/other.db");
     f.file("roaming/Microsoft/Windows/Recent/sub/other.lnk");
     let (plan, data) = scan(
+        true,
         &f.roots(),
         Some((2, 42)),
         &mut Budget::new(&AtomicBool::new(false), 30),
@@ -126,13 +128,13 @@ fn interruption() {
     let a = f.file("local/Temp/a");
     let stop = AtomicBool::new(true);
     let mut budget = Budget::new(&stop, 30);
-    assert!(scan(&f.roots(), None, &mut budget).is_err());
+    assert!(scan(true, &f.roots(), None, &mut budget).is_err());
     let mut p = f.plan();
     let key = p.id.clone();
     assert!(execute(&mut p, &key, &["temp_user".into()], &budget, |_| {}).is_err());
     stop.store(false, Ordering::Relaxed);
     budget.remaining = 0;
-    assert!(scan(&f.roots(), None, &mut budget).is_err());
+    assert!(scan(true, &f.roots(), None, &mut budget).is_err());
     assert!(a.exists());
 }
 #[test]

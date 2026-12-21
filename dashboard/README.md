@@ -1,6 +1,6 @@
 # Dashboard experimental em Tauri 2
 
-A prévia compartilha os componentes React e os estilos do painel Electron. O Dashboard oferece consultas e monitoramento. A aba Limpeza pode excluir arquivos permanentemente no Windows. A versão Electron continua disponível com `npm run dev`. Contas e permissões comerciais continuam fora desta prévia.
+A prévia compartilha os componentes React e os estilos do painel Electron. O Dashboard oferece consultas e monitoramento. A aba Limpeza pode excluir arquivos permanentemente no Windows. A versão Electron continua disponível com `npm run dev`. O processo Rust autentica a sessão pelo portal e verifica as permissões assinadas.
 
 ## Executar no Windows x64
 
@@ -139,7 +139,7 @@ A aba reutiliza a tela React do Electron. No Windows, a coleta de RAM, o agrupam
 - O painel salva a prioridade original antes do ajuste. Para desfazer, verifica o PID, a criação do processo, o nome, a sessão, o proprietário e a prioridade atual. Aplicativos em primeiro plano ficam fora da redução.
 - A inicialização usa o estado de aprovação do Windows para entradas reconhecidas do usuário. Mantém os comandos originais. Estados desconhecidos ficam para revisão no Windows.
 - Os backups ficam na pasta de dados local do Tauri e são independentes do Electron. Antes de voltar ao Electron, restaure no Tauri os ajustes que deseja desfazer. A compactação e a inicialização podem persistir após fechar o painel.
-- A compactação e a consulta ou remoção da tarefa legada ainda usam comandos fixos do PowerShell. A limpeza manual e as alterações de compactação requerem administrador. A automação de cinco minutos permanece no Electron até a integração da sessão autenticada.
+- A compactação e a consulta ou remoção da tarefa legada ainda usam comandos fixos do PowerShell. A limpeza manual e as alterações de compactação requerem administrador. A automação de cinco minutos está disponível para sessões VIP validadas com privilégios administrativos.
 - A prévia não substitui o aplicativo de produção. Valide em uma VM Windows a leitura dos contadores, os limites sem administrador, a restauração após reabrir o painel e os estados de inicialização após novo login. Não execute os dois gerenciadores simultaneamente.
 
 ### Comparação do processamento de memória
@@ -160,3 +160,30 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-
 ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/memory-bench.cjs
 node --test tests/memory-policy.test.cjs tests/ram-saver.test.cjs tests/startup762.test.cjs tests/game-boost.test.cjs
 ```
+
+## Sessão, permissões e limpeza automática
+
+A prévia usa a mesma tela React do Electron. No Windows, **Entrar pelo site** abre o navegador padrão. O Rust solicita um código ao portal e consulta a autorização com PKCE S256 durante até cinco minutos. **Sincronizar agora** antecipa a consulta. O login dispensa um servidor de retorno no computador.
+
+O portal deve estar em execução separadamente. Por padrão, as duas origens usam `http://127.0.0.1:3001`. Para outro ambiente, defina `RAUL_API_URL` e `RAUL_PORTAL_URL` antes de compilar o Tauri. Use origens HTTPS sem caminho fora do ambiente local. A prévia não inicia o servidor Node automaticamente.
+
+O token é guardado pelo DPAPI do usuário do Windows, separado dos dados do Electron. O React recebe somente os dados de apresentação e as permissões. A restauração requer validação pelo servidor. Ao perder a conexão durante uma sessão, a prévia suspende as permissões restritas. **Sair** limpa a sessão local e tenta encerrar a sessão remota.
+
+O módulo Rust verifica a assinatura Ed25519 com a chave pública do projeto, o identificador da conta e o prazo de 30 dias com tolerância de 60 segundos para o relógio adiantado. O portal precisa assinar com a chave correspondente. Sem assinatura válida, ficam disponíveis os recursos básicos. A participação na comunidade depende da confirmação assinada do portal. O Tauri não importa desbloqueios locais do Electron.
+
+- **Convidado** permite usar funções básicas sem sincronização.
+- **Comunidade ou VIP** permite reduzir a prioridade de memória. O usuário pode desfazer ajustes anteriores.
+- **VIP** permite pausar entradas de inicialização, analisar relatórios de erros e Delivery Optimization e limpar caches de GPU, Steam e Epic. A separação dessas tarefas é a política adotada nesta prévia.
+- **VIP e administrador** permite ativar a limpeza automática em Memória RAM. A cada cinco minutos, com o painel aberto, o Rust revalida a sessão antes de executar. Sair, perder a permissão ou ficar sem validação interrompe a automação. A limpeza manual continua separada.
+
+### Medição local de permissões
+
+Em Linux x64, com chave temporária e dados sintéticos, foram feitos quatro lotes de aquecimento e 21 lotes medidos de 200 verificações por versão. O tempo mediano por validação foi de 43,70 µs em Rust release e 54,37 µs no Electron 31.3.1 em modo Node. A medição inclui a validação local da assinatura e do prazo, sem rede, navegador, DPAPI ou limpeza de RAM. O teste do Electron também compara a classificação do catálogo em Rust com a do projeto original.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features
+cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features auth::policy::tests::benchmark -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/auth-bench.cjs
+```
+
+Antes da distribuição, valide em Windows com o portal de homologação o login, o cancelamento, a restauração após reabrir, a revogação durante o intervalo e a execução com e sem administrador. Para voltar ao Electron, encerre a sessão no Tauri e abra o painel anterior.

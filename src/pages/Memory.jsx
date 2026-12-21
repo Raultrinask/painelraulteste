@@ -205,7 +205,7 @@ export default function Memory({ automaticAvailable = true } = {}) {
             <HardDrive className="text-violet-300" size={20} />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-slate-300">
-            Libera memória em espera acumulada pelo Windows sem fechar nenhum programa ou jogo. {automaticAvailable ? "Você pode deixar a limpeza automática ativa a cada 5 minutos enquanto o painel estiver aberto." : "A limpeza automática requer uma sessão autenticada. Use o painel Electron para agendar."}
+            Libera memória em espera acumulada pelo Windows sem fechar nenhum programa ou jogo. {automaticAvailable ? "Você pode deixar a limpeza automática ativa a cada 5 minutos enquanto o painel estiver aberto." : "A limpeza automática requer uma sessão VIP válida e o painel aberto como administrador."}
           </p>
 
           <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface-secondary)] p-3.5">
@@ -233,7 +233,7 @@ export default function Memory({ automaticAvailable = true } = {}) {
               type="button"
               role="switch"
               aria-checked={automatic}
-              disabled={!automaticAvailable}
+              disabled={!automaticAvailable || (!automatic && isAdmin !== true)}
               aria-label="Ativar limpeza automática da memória em espera a cada 5 minutos"
               onClick={() => autoStandby.setEnabled(!automatic)}
               className={`mono-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${

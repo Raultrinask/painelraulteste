@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod cleanup;
 pub mod dashboard;
 pub mod memory;

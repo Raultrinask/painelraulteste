@@ -95,6 +95,8 @@ async fn network_sample(
     .map_err(|e| e.to_string())?
 }
 
+use raul_dashboard::auth::Auth;
+type Session = Arc<Auth>;
 use raul_dashboard::cleanup::{catalog, Cleaner};
 use serde_json::Value;
 type SharedCleaner = Arc<Cleaner>;
@@ -107,21 +109,32 @@ fn cleanup_cancel(state: tauri::State<'_, SharedCleaner>) {
     state.cancel();
 }
 #[tauri::command]
-async fn cleanup_scan(state: tauri::State<'_, SharedCleaner>) -> Result<Value, String> {
+async fn cleanup_scan(
+    auth: tauri::State<'_, Session>,
+    state: tauri::State<'_, SharedCleaner>,
+) -> Result<Value, String> {
     let cleaner = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || cleaner.scan())
+    auth.check("cleanup.basic_scan")?;
+    let advanced = auth.check("cleanup.advanced_clean").is_ok();
+    tauri::async_runtime::spawn_blocking(move || cleaner.scan(advanced))
         .await
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn cleanup_run(
+    auth: tauri::State<'_, Session>,
     state: tauri::State<'_, SharedCleaner>,
     scan_id: String,
     selected: Vec<String>,
     progress: tauri::ipc::Channel<Value>,
 ) -> Result<Value, String> {
     let cleaner = Arc::clone(state.inner());
+    let auth = auth.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        auth.check("cleanup.basic_clean")?;
+        for id in &selected {
+            auth.check(raul_dashboard::cleanup::permission(id))?;
+        }
         cleaner.run(&scan_id, &selected, |event| {
             if progress.send(event).is_err() {
                 cleaner.cancel();
@@ -133,14 +146,44 @@ async fn cleanup_run(
 }
 
 #[tauri::command]
+async fn auth_request(
+    app: tauri::AppHandle,
+    auth: tauri::State<'_, Session>,
+    action: String,
+) -> Result<Value, String> {
+    use tauri::Manager;
+    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let auth = auth.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || auth.command(&dir, &action))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn memory_request(
+    auth: tauri::State<'_, Session>,
     app: tauri::AppHandle,
     channel: String,
     payload: Value,
 ) -> Result<Value, String> {
     use tauri::Manager;
     let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    let auth = auth.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        if channel == "memory:standbylist" && payload == "automatic" {
+            return auth.automatic(&dir, || {
+                raul_dashboard::memory::request(&dir, &channel, Value::from("run"))
+            });
+        }
+        let key = match channel.as_str() {
+            "apps:toggleTweak" if payload["enable"] != false => "apps.advanced_management",
+            "memory:startup-list" => "apps.startup_query",
+            "memory:standbylist" => "memory.standby_purge",
+            "memory:compression" => "memory.compression",
+            "memory:priorities" if payload["action"] != "undo" => "community.memory_ram",
+            _ => "dashboard.basic_indicators",
+        };
+        auth.check(key)?;
         raul_dashboard::memory::request(&dir, &channel, payload)
     })
     .await
@@ -149,10 +192,12 @@ async fn memory_request(
 
 fn main() {
     tauri::Builder::default()
+        .manage(Session::default())
         .manage(Shared::default())
         .manage(SharedCleaner::default())
         .manage(SharedNetwork::default())
         .invoke_handler(tauri::generate_handler![
+            auth_request,
             memory_request,
             system_info,
             system_ping,
