@@ -16,7 +16,7 @@ const crypto = require("crypto");
 const os = require("os");
 const path = require("path");
 const fs = require("fs");
-const { shell, safeStorage, app: electronAppRef } = require("electron");
+const { shell, safeStorage, app: electronAppRef } = process.versions.electron ? require("electron") : {};
 
 const { API_URL: PORTAL_URL_API, SITE_URL: PORTAL_URL_SITE } = require("./_serverUrl.cjs");
 const FETCH_TIMEOUT_MS = 8000;
@@ -25,6 +25,7 @@ let activeServer = null;
 let pendingLogin = null;
 let activePollTimer = null;
 let inMemorySession = null;
+let inMemorySessionPath = null;
 let embeddedBackendServer = null;
 let startingBackendPromise = null;
 
@@ -197,9 +198,10 @@ function isAllowedAuthExternalUrl(rawUrl) {
 }
 
 function saveSecureSession(app, sessionData) {
+  const filePath = getAuthSessionFilePath(app);
   inMemorySession = sessionData;
+  inMemorySessionPath = filePath;
   try {
-    const filePath = getAuthSessionFilePath(app);
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
@@ -223,25 +225,29 @@ function saveSecureSession(app, sessionData) {
 function readSecureSession(app) {
   try {
     const filePath = getAuthSessionFilePath(app);
-    if (!fs.existsSync(filePath)) return inMemorySession;
+    if (!fs.existsSync(filePath)) return inMemorySessionPath === filePath ? inMemorySession : null;
 
     if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
       const buffer = fs.readFileSync(filePath);
       const decrypted = safeStorage.decryptString(buffer);
       const parsed = JSON.parse(decrypted);
       inMemorySession = parsed;
+      inMemorySessionPath = filePath;
       return parsed;
     }
   } catch (err) {
     console.warn("[AuthDesktop] Falha ao ler sessão segura:", err?.message || err);
   }
-  return inMemorySession;
+  return null;
 }
 
 function clearSecureSession(app) {
-  inMemorySession = null;
+  const filePath = getAuthSessionFilePath(app);
+  if (inMemorySessionPath === filePath) {
+    inMemorySession = null;
+    inMemorySessionPath = null;
+  }
   try {
-    const filePath = getAuthSessionFilePath(app);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     const legacyFile = path.join(path.dirname(filePath), "auth-session.json");
     if (fs.existsSync(legacyFile)) fs.unlinkSync(legacyFile);
@@ -272,6 +278,12 @@ function persistSignedEntitlements(app, data) {
 
 function applyAuthSuccess(app, getWin, data) {
   const token = data.sessionToken || data.session_token;
+  // A sessão autenticada precisa existir antes de o cache poder ser vinculado a ela.
+  saveSecureSession(app, {
+    sessionToken: token,
+    user: data.user,
+    lastValidatedAt: new Date().toISOString(),
+  });
   const verified = persistSignedEntitlements(app, data);
   const verifiedCache = readEntitlementsCache(app);
   const isVip = Boolean(verifiedCache.isVip);
@@ -285,10 +297,12 @@ function applyAuthSuccess(app, getWin, data) {
     plan: isVip ? "VIP Vitalício" : "Grátis",
   };
 
+  const entitlementBinding = verified ? readSecureSession(app)?.entitlementBinding : null;
   saveSecureSession(app, {
     sessionToken: token,
     user: enrichedUser,
     lastValidatedAt: new Date().toISOString(),
+    ...(entitlementBinding ? { entitlementBinding } : {}),
   });
 
   const nextEntitlements =
@@ -747,6 +761,7 @@ module.exports = {
   cancelWebLogin,
   pullLatestLogin,
   validateStoredSession,
+  getMachineHWID,
   readSecureSession,
   saveSecureSession,
   clearSecureSession,

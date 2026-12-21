@@ -202,53 +202,14 @@ function isCommunityEntitledViaSignedCache(app) {
 }
 
 function readUnlockState(app) {
-  const filePath = getUnlockStateFilePath(app);
-  const machineGuid = getMachineGuid();
-
-  try {
-    if (fs.existsSync(filePath)) {
-      const state = JSON.parse(fs.readFileSync(filePath, "utf8"));
-      if (state && state.isUnlocked === true) {
-        const { verifyPayloadSignature, isValidEntitlementTimestamp } = require("./entitlements.cjs");
-        const hasFields =
-          state.hasCommunityFeedback === true &&
-          state.machineGuid === machineGuid &&
-          typeof state._sig === "string" &&
-          state._sig.length > 0;
-
-        if (hasFields && verifyPayloadSignature(state, null, app) && isValidEntitlementTimestamp(state.updatedAt)) {
-          return {
-            isUnlocked: true,
-            status: "APROVADO",
-            unlockedAt: state.unlockedAt,
-            discordTag: state.discordTag,
-            requestId: state.requestId,
-          };
-        }
-        return { isUnlocked: false, status: "BLOQUEADO", reason: "InvalidOrExpiredSignature" };
-      }
-    }
-  } catch (err) {
-    console.error("[CommunityUnlock] Erro ao ler unlock-state.json:", err);
-    return { isUnlocked: false, status: "BLOQUEADO", reason: "ReadError" };
-  }
-
   if (isCommunityEntitledViaSignedCache(app)) {
     return { isUnlocked: true, status: "APROVADO", source: "SITE_SYNC" };
   }
-
   return { isUnlocked: false, status: "BLOQUEADO" };
 }
 
 function isCommunityUnlocked(app) {
-  const now = Date.now();
-  if (cachedUnlockState && now - lastStateCheck < 5000) {
-    return cachedUnlockState.isUnlocked === true;
-  }
-  const state = readUnlockState(app);
-  cachedUnlockState = state;
-  lastStateCheck = now;
-  return state.isUnlocked === true;
+  return readUnlockState(app).isUnlocked === true;
 }
 
 function registerCommunityUnlockHandlers(ipcMain, app) {

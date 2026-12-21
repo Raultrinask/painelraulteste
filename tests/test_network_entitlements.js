@@ -14,6 +14,7 @@ console.log("INICIANDO SUÍTE DE TESTES: MATRIZ FREE/VIP DA ABA REDE");
 console.log("============================================================\n");
 
 const entitlements = require("../src/electron/handlers/entitlements.cjs");
+const { saveSecureSession, clearSecureSession } = require("../src/electron/handlers/authDesktop.cjs");
 const {
   NETWORK_ENTITLEMENT_KEYS,
   ENTITLEMENTS_METADATA,
@@ -35,6 +36,7 @@ process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = publicKey;
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-net-ent-"));
 const mockApp = { getPath: () => tmpDir };
+saveSecureSession(mockApp, { sessionToken: "network-test-session", user: { id: "test-user-1" } });
 
 function signBundle(plan, extras = {}) {
   const payload = {
@@ -200,6 +202,7 @@ try {
 } finally {
   if (prevPublicKeyEnv === undefined) delete process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY;
   else process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = prevPublicKeyEnv;
+  clearSecureSession(mockApp);
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 

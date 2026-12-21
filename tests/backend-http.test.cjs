@@ -13,6 +13,7 @@ const {
   saveVerifiedEntitlements,
   checkEntitlement,
 } = require("../src/electron/handlers/entitlements.cjs");
+const { saveSecureSession, clearSecureSession } = require("../src/electron/handlers/authDesktop.cjs");
 const { isCommunityUnlocked } = require("../src/electron/handlers/communityUnlock.cjs");
 
 const WEBHOOK_SECRET = "http-test-webhook-secret-2026";
@@ -354,6 +355,7 @@ test("Site Admin <-> Painel: conceder/revogar VIP e destravar/bloquear BIOS & RA
   });
 
   t.after(async () => {
+    clearSecureSession(mockApp);
     if (prevPubKey === undefined) delete process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY;
     else process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = prevPubKey;
     await new Promise((resolve) => serverNoAdminKey.close(resolve));
@@ -410,6 +412,7 @@ test("Site Admin <-> Painel: conceder/revogar VIP e destravar/bloquear BIOS & RA
   }).then((r) => r.json());
   assert.equal(syncVip.ok, true);
   assert.equal(syncVip.user.plan, "VIP");
+  saveSecureSession(mockApp, { sessionToken, user: { id: syncVip.signedEntitlements.userId } });
   assert.equal(saveVerifiedEntitlements(syncVip.signedEntitlements, mockApp, publicKey).ok, true);
   assert.equal(checkEntitlement("cleanup.deep_scan", mockApp, publicKey).allowed, true);
   assert.equal(isCommunityUnlocked(mockApp), false);

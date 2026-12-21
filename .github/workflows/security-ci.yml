@@ -23,7 +23,7 @@ jobs:
           node-version: "22"
           cache: npm
       - name: Security regression tests (no npm install required)
-        run: node --test tests/security-updater.test.cjs tests/security-ipc.test.cjs tests/backend-http.test.cjs
+        run: node --test tests/security-updater.test.cjs tests/security-ipc.test.cjs tests/backend-http.test.cjs tests/entitlements-ed25519.test.cjs
       - name: Static validation
         if: ${{ !cancelled() }}
         run: npm run check

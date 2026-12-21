@@ -4,7 +4,8 @@
 //
 // Segurança:
 // - Verificação assimétrica Ed25519 (apenas chave pública no cliente; chave privada só no backend)
-// - Fail-closed para _sig ausente/inválido, TTL expirado (>30 dias) e chaves desconhecidas
+// - Fail-closed para _sig ausente/inválido, TTL expirado (>7 dias) e chaves desconhecidas
+// - Cache vinculado à sessão segura, ao usuário e ao dispositivo ativos
 // - Sem canal IPC para o renderer alterar plano local (entitlements:set-plan removido)
 // ============================================================
 
@@ -130,24 +131,45 @@ function getEntitlementsFilePath(app) {
   return path.join(getBaseUserDataDir(app), "user-entitlements.json");
 }
 
+const ENTITLEMENT_PAYLOAD_FIELDS = ["hasCommunityFeedback", "plan", "updatedAt", "userId"];
+const ENTITLEMENT_RECORD_FIELDS = [...ENTITLEMENT_PAYLOAD_FIELDS, "_sig"];
+
+function hasExactFields(data, expectedFields) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  const actualFields = Object.keys(data).sort();
+  const sortedExpected = [...expectedFields].sort();
+  return actualFields.length === sortedExpected.length && actualFields.every((field, index) => field === sortedExpected[index]);
+}
+
+function isValidEntitlementPayload(data, includeSignature = false) {
+  if (!hasExactFields(data, includeSignature ? ENTITLEMENT_RECORD_FIELDS : ENTITLEMENT_PAYLOAD_FIELDS)) return false;
+  if (typeof data.userId !== "string" || !data.userId.trim()) return false;
+  if (data.plan !== "FREE" && data.plan !== "VIP") return false;
+  if (typeof data.hasCommunityFeedback !== "boolean" || typeof data.updatedAt !== "string" || !data.updatedAt) return false;
+  return !includeSignature || (typeof data._sig === "string" && data._sig.length > 0);
+}
+
 function canonicalizeEntitlementPayload(data) {
+  if (!isValidEntitlementPayload(data, Object.hasOwn(data || {}, "_sig"))) {
+    throw new TypeError("Payload de entitlement fora do schema permitido.");
+  }
   return JSON.stringify({
-    userId: data.userId || null,
-    plan: String(data.plan || "FREE").toUpperCase() === "VIP" ? "VIP" : "FREE",
-    hasCommunityFeedback: Boolean(data.hasCommunityFeedback),
-    updatedAt: String(data.updatedAt || ""),
+    userId: data.userId,
+    plan: data.plan,
+    hasCommunityFeedback: data.hasCommunityFeedback,
+    updatedAt: data.updatedAt,
   });
 }
 
 function isValidEntitlementTimestamp(updatedAt) {
   const updatedMs = new Date(updatedAt || 0).getTime();
   const ageMs = Date.now() - updatedMs;
-  const maxOfflineMs = 30 * 24 * 60 * 60 * 1000;
+  const maxOfflineMs = 7 * 24 * 60 * 60 * 1000;
   return Number.isFinite(updatedMs) && updatedMs > 0 && ageMs >= -60_000 && ageMs <= maxOfflineMs;
 }
 
 function verifyPayloadSignature(payloadWithSig, customPublicKeyPem = null, app = null) {
-  if (!payloadWithSig || typeof payloadWithSig !== "object" || typeof payloadWithSig._sig !== "string" || !payloadWithSig._sig) {
+  if (!isValidEntitlementPayload(payloadWithSig, true)) {
     return false;
   }
   try {
@@ -164,13 +186,74 @@ function verifyPayloadSignature(payloadWithSig, customPublicKeyPem = null, app =
   }
 }
 
+function getEntitlementBundleDigest(signedBundle) {
+  try {
+    const canonical = canonicalizeEntitlementPayload(signedBundle);
+    return crypto.createHash("sha256").update(canonical, "utf8").update(".").update(signedBundle._sig, "utf8").digest("hex");
+  } catch (_) {
+    return null;
+  }
+}
+
+function getActiveEntitlementContext(app) {
+  try {
+    const authMod = require("./authDesktop.cjs");
+    if (typeof authMod.readSecureSession !== "function" || typeof authMod.getMachineHWID !== "function") return null;
+    const session = authMod.readSecureSession(app);
+    const userId = session?.user?.id;
+    const deviceId = authMod.getMachineHWID();
+    if (!session?.sessionToken || typeof userId !== "string" || !userId || typeof deviceId !== "string" || !/^[a-f0-9]{64}$/.test(deviceId)) return null;
+    return { authMod, session, userId, deviceId };
+  } catch (_) {
+    return null;
+  }
+}
+
+function isBoundToActiveSession(signedBundle, app) {
+  const context = getActiveEntitlementContext(app);
+  const binding = context?.session?.entitlementBinding;
+  const digest = getEntitlementBundleDigest(signedBundle);
+  return Boolean(
+    context &&
+      digest &&
+      signedBundle.userId === context.userId &&
+      binding?.userId === context.userId &&
+      binding?.deviceId === context.deviceId &&
+      binding?.bundleDigest === digest
+  );
+}
+
+function bindToActiveSession(signedBundle, app) {
+  const context = getActiveEntitlementContext(app);
+  const digest = getEntitlementBundleDigest(signedBundle);
+  if (!context || !digest || signedBundle.userId !== context.userId || typeof context.authMod.saveSecureSession !== "function") {
+    return false;
+  }
+  context.authMod.saveSecureSession(app, {
+    ...context.session,
+    entitlementBinding: {
+      userId: context.userId,
+      deviceId: context.deviceId,
+      bundleDigest: digest,
+    },
+  });
+  return isBoundToActiveSession(signedBundle, app);
+}
+
+function clearActiveSessionBinding(app) {
+  const context = getActiveEntitlementContext(app);
+  if (!context || !context.session.entitlementBinding || typeof context.authMod.saveSecureSession !== "function") return;
+  const { entitlementBinding: _discarded, ...sessionWithoutBinding } = context.session;
+  context.authMod.saveSecureSession(app, sessionWithoutBinding);
+}
+
 function readSignedCommunityFlag(app, customPublicKeyPem = null) {
   const filePath = getEntitlementsFilePath(app);
   try {
     if (!fs.existsSync(filePath)) return false;
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (!parsed || typeof parsed !== "object") return false;
-    if (!verifyPayloadSignature(parsed, customPublicKeyPem, app)) return false;
+    if (!verifyPayloadSignature(parsed, customPublicKeyPem, app) || !isBoundToActiveSession(parsed, app)) return false;
     if (!isValidEntitlementTimestamp(parsed.updatedAt)) {
       return false;
     }
@@ -189,11 +272,12 @@ function getStoredEntitlements(app, customPublicKeyPem = null) {
     if (fs.existsSync(filePath)) {
       const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
       if (parsed && typeof parsed === "object") {
-        // FAIL-CLOSED: exige assinatura Ed25519 válida e TTL <= 30 dias para QUALQUER entitlement
+        // FAIL-CLOSED: exige assinatura, validade curta e vínculo com a sessão/dispositivo ativos.
         const sigValid = verifyPayloadSignature(parsed, customPublicKeyPem, app);
         const ttlValid = isValidEntitlementTimestamp(parsed.updatedAt);
+        const bindingValid = isBoundToActiveSession(parsed, app);
 
-        if (sigValid && ttlValid) {
+        if (sigValid && ttlValid && bindingValid) {
           plan = String(parsed.plan || "FREE").toUpperCase() === "VIP" ? "VIP" : "FREE";
           hasCommunityFeedback = Boolean(parsed.hasCommunityFeedback);
         } else {
@@ -229,9 +313,16 @@ function saveVerifiedEntitlements(signedBundle, app, customPublicKeyPem = null) 
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-    if (!signedBundle || !verifyPayloadSignature(signedBundle, customPublicKeyPem, app)) {
+    if (!signedBundle || !verifyPayloadSignature(signedBundle, customPublicKeyPem, app) ||
+        !isValidEntitlementTimestamp(signedBundle.updatedAt)) {
       clearEntitlementsCache(app);
       return { ok: false, plan: "FREE", error: "Assinatura de entitlements inválida." };
+    }
+
+    const activeContext = getActiveEntitlementContext(app);
+    if (!activeContext || signedBundle.userId !== activeContext.userId) {
+      clearEntitlementsCache(app);
+      return { ok: false, plan: "FREE", error: "Entitlements não correspondem à sessão ativa." };
     }
 
     const cleanRecord = {
@@ -242,6 +333,10 @@ function saveVerifiedEntitlements(signedBundle, app, customPublicKeyPem = null) 
       _sig: signedBundle._sig,
     };
     fs.writeFileSync(filePath, JSON.stringify(cleanRecord, null, 2), "utf8");
+    if (!bindToActiveSession(cleanRecord, app)) {
+      clearEntitlementsCache(app);
+      return { ok: false, plan: "FREE", error: "Falha ao vincular entitlements ao dispositivo ativo." };
+    }
     if (communityModule && typeof communityModule.invalidateCommunityCache === "function") {
       communityModule.invalidateCommunityCache();
     }
@@ -257,6 +352,7 @@ function clearEntitlementsCache(app) {
   try {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   } catch (_) {}
+  clearActiveSessionBinding(app);
   if (communityModule && typeof communityModule.invalidateCommunityCache === "function") {
     communityModule.invalidateCommunityCache();
   }

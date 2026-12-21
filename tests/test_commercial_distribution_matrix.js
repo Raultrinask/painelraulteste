@@ -18,9 +18,10 @@ const {
   canonicalizeEntitlementPayload,
   checkEntitlement,
   getAllEntitlements,
-  saveVerifiedEntitlements,
+  saveVerifiedEntitlements: saveVerifiedEntitlementsRaw,
   clearEntitlementsCache,
 } = require("../src/electron/handlers/entitlements.cjs");
+const { saveSecureSession, clearSecureSession } = require("../src/electron/handlers/authDesktop.cjs");
 
 const WEBHOOK_SECRET = "test-webhook-secret-raul-2026";
 const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519", {
@@ -53,6 +54,11 @@ const entitlementsService = new EntitlementsService(db, { privateKeyPem: private
 const mockApp = {
   getPath: () => TEST_DIR,
 };
+
+function saveVerifiedEntitlements(bundle, app, publicKey) {
+  saveSecureSession(app, { sessionToken: `commercial-${bundle.userId}`, user: { id: bundle.userId } });
+  return saveVerifiedEntitlementsRaw(bundle, app, publicKey);
+}
 
 function signWebhookPayload(payloadObj) {
   const rawBody = Buffer.from(JSON.stringify(payloadObj), "utf8");
@@ -425,6 +431,7 @@ async function runAll() {
     console.log(`RESULTADO DA HOMOLOGAÇÃO: ${passedCount}/${totalScenarios} CENÁRIOS APROVADOS`);
     console.log("============================================================\n");
   } finally {
+    clearSecureSession(mockApp);
     if (prevPubKey === undefined) delete process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY;
     else process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = prevPubKey;
     if (prevPrivKey === undefined) delete process.env.ENTITLEMENTS_PRIVATE_KEY;
