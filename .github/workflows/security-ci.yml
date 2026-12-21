@@ -66,10 +66,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - candidate: electron-router
+          - candidate: vite-react-windows
             os: windows-latest
-            packages: electron@45.8.2 react-router-dom@7.18.8
-          - candidate: vite-react
+            packages: vite@8.4.5 @vitejs/plugin-react@6.3.1
+          - candidate: vite-react-linux
             os: ubuntu-latest
             packages: vite@8.4.5 @vitejs/plugin-react@6.3.1
     runs-on: ${{ matrix.os }}
@@ -92,6 +92,7 @@ jobs:
       - name: Verify candidate installs and builds
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
           npm run build
           node --test tests/security-updater.test.cjs tests/security-ipc.test.cjs tests/backend-http.test.cjs tests/entitlements-ed25519.test.cjs
       - name: Full candidate regression on Windows

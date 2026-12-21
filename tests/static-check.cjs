@@ -22,6 +22,7 @@ const errors = [];
 
 // 1. Verificar sintaxe Node/CJS em src/electron/**/*.cjs e backend/src/**/*.js
 const nodeFiles = [
+  path.join(rootDir, "vite.config.mjs"),
   ...walkFiles(path.join(rootDir, "src", "electron"), (_p, n) => n.endsWith(".cjs")),
   ...walkFiles(path.join(rootDir, "backend", "src"), (_p, n) => n.endsWith(".js")),
 ];
