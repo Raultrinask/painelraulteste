@@ -25,6 +25,7 @@ const NODE_TEST_SUITES = [
   "tests/discovery760.test.cjs",
   "tests/network760.test.cjs",
   "tests/security-ipc.test.cjs",
+  "tests/security-updater.test.cjs",
   "tests/entitlements-ed25519.test.cjs",
   "tests/auth-logout-loop.test.cjs",
   "tests/cleanup-and-backup.test.cjs",

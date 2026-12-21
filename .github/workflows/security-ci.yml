@@ -22,14 +22,25 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: Install locked dependencies without running third-party install scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Security regression tests
+      - name: Security regression tests (no npm install required)
         run: node --test tests/security-updater.test.cjs tests/security-ipc.test.cjs tests/backend-http.test.cjs
       - name: Static validation
+        if: ${{ !cancelled() }}
         run: npm run check
       - name: Full regression suite
+        if: ${{ !cancelled() }}
         run: npm test
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies without running third-party install scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Frontend build
         run: npm run build
 
@@ -41,6 +52,5 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Audit production and development dependencies
-        run: npm audit --audit-level=high
+      - name: Audit locked production and development dependencies
+        run: npm audit --package-lock-only --audit-level=high
