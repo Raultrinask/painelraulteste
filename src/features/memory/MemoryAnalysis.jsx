@@ -66,7 +66,7 @@ export default function MemoryAnalysis({ usage, samples, refreshId, recommendati
         {points.length > 0 && <circle cx={598} cy={points.at(-1)[1]} r={3} fill="#bbadff" />}
       </svg>
       <div className="mt-1 flex justify-between text-[11px] text-slate-400"><span>−5 min</span><span>Uso de RAM</span><span>Agora</span></div>
-      <p className="mt-3 text-xs text-slate-300">Memória privada do painel · {usage?.panelBytes ? mb(usage.panelBytes) : "Sem leitura"}</p>
+      <p className="mt-3 text-xs text-slate-300">Memória privada {usage?.nativeHost ? "do processo Rust (sem WebView2)" : "do painel"} · {usage?.panelBytes ? mb(usage.panelBytes) : "Sem leitura"}</p>
       <p className="mt-1 text-[11px] text-slate-400">Ao minimizar, o painel pausa as leituras visuais e mantém as tarefas em andamento.</p>
       <p className="my-3 text-xs leading-5 text-slate-300">{recommendation}</p>
       <div className="flex flex-wrap gap-2">

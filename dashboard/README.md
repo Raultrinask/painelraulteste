@@ -131,3 +131,32 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-
 cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features cleanup::tests::benchmark -- --ignored --nocapture
 ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/cleanup-bench.cjs
 ```
+
+## Memória RAM
+
+A aba reutiliza a tela React do Electron. No Windows, a coleta de RAM, o agrupamento de processos da sessão, a leitura de frequências via WMI, as prioridades de memória e a limpeza manual da memória em espera rodam em Rust. A frequência indica apenas uma estimativa de XMP ou EXPO. A memória privada exibida cobre o processo Rust e exclui o WebView2.
+
+- O painel salva a prioridade original antes do ajuste. Para desfazer, verifica o PID, a criação do processo, o nome, a sessão, o proprietário e a prioridade atual. Aplicativos em primeiro plano ficam fora da redução.
+- A inicialização usa o estado de aprovação do Windows para entradas reconhecidas do usuário. Mantém os comandos originais. Estados desconhecidos ficam para revisão no Windows.
+- Os backups ficam na pasta de dados local do Tauri e são independentes do Electron. Antes de voltar ao Electron, restaure no Tauri os ajustes que deseja desfazer. A compactação e a inicialização podem persistir após fechar o painel.
+- A compactação e a consulta ou remoção da tarefa legada ainda usam comandos fixos do PowerShell. A limpeza manual e as alterações de compactação requerem administrador. A automação de cinco minutos permanece no Electron até a integração da sessão autenticada.
+- A prévia não substitui o aplicativo de produção. Valide em uma VM Windows a leitura dos contadores, os limites sem administrador, a restauração após reabrir o painel e os estados de inicialização após novo login. Não execute os dois gerenciadores simultaneamente.
+
+### Comparação do processamento de memória
+
+Em Linux x64, foram usados 500 processos sintéticos em 50 grupos e dois aplicativos elegíveis. Após quatro lotes de aquecimento, cada versão executou 21 lotes de 200 consultas. As verificações de contagem de candidatos e bytes do maior grupo passaram nas duas versões.
+
+| Fluxo | Mediana por consulta |
+| --- | ---: |
+| Electron 31.3.1 em modo Node, CSV e montagem do resumo | 187,22 µs |
+| Rust release, registros estruturados e montagem do resumo | 43,29 µs |
+
+O teste cobre a preparação do resumo a partir do formato de entrada de cada implementação. O Electron interpreta CSV e verifica se há backup em disco. O Rust recebe registros em memória e uma lista vazia de backups. Não foram medidos a coleta do Windows, o IPC, o WebView2, a economia de RAM ou o desempenho de jogos.
+
+Para repetir no Linux com as dependências instaladas, use a raiz do projeto.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --locked --release --no-default-features memory::tests::benchmark -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/memory-bench.cjs
+node --test tests/memory-policy.test.cjs tests/ram-saver.test.cjs tests/startup762.test.cjs tests/game-boost.test.cjs
+```

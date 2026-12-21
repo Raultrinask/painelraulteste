@@ -11,7 +11,7 @@ import { useStandbyAutoStore } from "../lib/standbyAuto.js";
 
 const CPU_Z_URL = "https://www.cpuid.com/softwares/cpu-z.html";
 
-export default function Memory() {
+export default function Memory({ automaticAvailable = true } = {}) {
   const [usage, setUsage] = useState(null);
   const [samples, setSamples] = useState([]);
   const [refreshId, setRefreshId] = useState(0);
@@ -25,15 +25,16 @@ export default function Memory() {
   const [message, setMessage] = useState(null);
   const isMountedRef = useRef(true);
   const autoStandby = useStandbyAutoStore();
+  const automatic = automaticAvailable && autoStandby.enabled;
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!autoStandby.enabled) return;
+    if (!automatic) return;
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [autoStandby.enabled]);
+  }, [automatic]);
 
-  const remainingSec = autoStandby.enabled && autoStandby.nextRunAt
+  const remainingSec = automatic && autoStandby.nextRunAt
     ? Math.min(300, Math.max(0, Math.ceil((autoStandby.nextRunAt - nowMs) / 1000)))
     : 0;
   const countdownText = `${String(Math.floor(remainingSec / 60)).padStart(2, "0")}:${String(remainingSec % 60).padStart(2, "0")}`;
@@ -86,17 +87,17 @@ export default function Memory() {
     setStandby(standbyResult.status === "fulfilled" && standbyResult.value?.ok ? standbyResult.value : { error: standbyResult.reason?.message || standbyResult.value?.error || "Não foi possível ler o estado da Standby List." });
     setIsAdmin(adminResult.status === "fulfilled" ? Boolean(adminResult.value?.isAdmin) : false);
 
-    // Lógica para XMP/DCOP baseada no handler nativo dedicado
+    // O SMBIOS fornece uma estimativa. Descarte a leitura anterior em caso de falha.
     if (xmpResult.status === "fulfilled" && xmpResult.value?.ok) {
       const { xmpActive, currentSpeed, nominalSpeed } = xmpResult.value;
       const currStr = Number.isFinite(Number(currentSpeed)) && Number(currentSpeed) > 0 ? `${currentSpeed}MHz` : "Desconhecida";
       const nomStr = Number.isFinite(Number(nominalSpeed)) && Number(nominalSpeed) > 0 ? `${nominalSpeed}MHz` : "N/D";
       const xmpStatusText = xmpActive
         ? `Ativo (${currStr})`
-        : `Desativado (${currStr} / Nominal: ${nomStr})`;
+        : `Não confirmado (${currStr} / Nominal: ${nomStr})`;
 
       setHardware({ memory: { xmpStatus: xmpStatusText } });
-    }
+    } else setHardware(null);
 
     setScanning(false);
   }, []);
@@ -204,14 +205,14 @@ export default function Memory() {
             <HardDrive className="text-violet-300" size={20} />
           </div>
           <p className="mt-3 text-sm leading-relaxed text-slate-300">
-            Libera memória em espera acumulada pelo Windows sem fechar nenhum programa ou jogo. Você pode deixar a limpeza automática ativa a cada 5 minutos enquanto o painel estiver aberto.
+            Libera memória em espera acumulada pelo Windows sem fechar nenhum programa ou jogo. {automaticAvailable ? "Você pode deixar a limpeza automática ativa a cada 5 minutos enquanto o painel estiver aberto." : "A limpeza automática requer uma sessão autenticada. Use o painel Electron para agendar."}
           </p>
 
           <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface-secondary)] p-3.5">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-primary)]">Limpeza automática a cada 5 minutos</div>
               <div className="mt-0.5 text-[11px] text-[var(--text-secondary)] flex items-center gap-1.5 flex-wrap">
-                {autoStandby.enabled ? (
+                {automatic ? (
                   <>
                     <span className="sem-dot-ok inline-block h-1.5 w-1.5 rounded-full" />
                     <span className="sem-ok-text font-semibold">Ativa</span>
@@ -231,16 +232,17 @@ export default function Memory() {
             <button
               type="button"
               role="switch"
-              aria-checked={autoStandby.enabled}
+              aria-checked={automatic}
+              disabled={!automaticAvailable}
               aria-label="Ativar limpeza automática da memória em espera a cada 5 minutos"
-              onClick={() => autoStandby.setEnabled(!autoStandby.enabled)}
+              onClick={() => autoStandby.setEnabled(!automatic)}
               className={`mono-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                autoStandby.enabled ? "bg-[var(--solid)]" : "bg-[var(--border-color)]"
+                automatic ? "bg-[var(--solid)]" : "bg-[var(--border-color)]"
               }`}
             >
               <span
                 className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-                  autoStandby.enabled
+                  automatic
                     ? "translate-x-6 bg-[var(--on-solid)]"
                     : "translate-x-1 bg-[var(--card-background)] border border-[var(--border-color)]"
                 }`}

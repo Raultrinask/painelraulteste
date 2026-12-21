@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Hardware, Diagnostic } from "./Hardware.jsx";
+import { MemoryRouter } from "react-router-dom";
+import Memory from "../src/pages/Memory.jsx";
+import ToastHost from "../src/components/ToastHost.jsx";
+import { memoryApi } from "./memoryApi.js";
 import Cleanup from "../src/pages/Cleanup.jsx";
 import { cleanupApi } from "./cleanupApi.js";
 import Connection from "./Connection.jsx";
@@ -102,24 +106,31 @@ function Dashboard({ active }) {
 }
 
 function App() {
-  const [cleaning, setCleaning] = useState(false);
+  const [tab, setTab] = useState("Dashboard");
   const [visited, setVisited] = useState(false);
   return (
-    <div className="flex flex-col h-full text-white">
-      <nav className="flex gap-2 px-6 pt-3" aria-label="Seções">
-        <button className={cleaning ? "btn-ghost" : "btn-primary"} aria-pressed={!cleaning}
-          onClick={() => setCleaning(false)}>Dashboard</button>
-        <button className={cleaning ? "btn-primary" : "btn-ghost"} aria-pressed={cleaning}
-          onClick={() => { setVisited(true); setCleaning(true); }}>Limpeza</button>
-      </nav>
-      <div className="flex-1 min-h-0">
-        <div hidden={cleaning} className="h-full"><Dashboard active={!cleaning} /></div>
-        {visited && <div hidden={!cleaning} className="h-full overflow-auto p-6">
-          <Cleanup api={cleanupApi} />
-        </div>}
+    <MemoryRouter>
+      <div className="flex flex-col h-full text-white">
+        <nav className="flex gap-2 px-6 pt-3" aria-label="Seções">
+          {["Dashboard", "Limpeza", "Memória RAM"].map(name =>
+            <button key={name} className={tab === name ? "btn-primary" : "btn-ghost"}
+              aria-pressed={tab === name} onClick={() => {
+                if (name === "Limpeza") setVisited(true);
+                setTab(name);
+              }}>{name}</button>)}
+        </nav>
+        <div className="flex-1 min-h-0">
+          <div hidden={tab !== "Dashboard"} className="h-full"><Dashboard active={tab === "Dashboard"} /></div>
+          {visited && <div hidden={tab !== "Limpeza"} className="h-full overflow-auto p-6">
+            <Cleanup api={cleanupApi} />
+          </div>}
+          {tab === "Memória RAM" && <div className="h-full overflow-auto p-6"><Memory automaticAvailable={false} /></div>}
+        </div>
+        <ToastHost />
       </div>
-    </div>
+    </MemoryRouter>
   );
 }
 
+window.api = memoryApi;
 createRoot(document.getElementById("root")).render(<App />);

@@ -132,12 +132,28 @@ async fn cleanup_run(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn memory_request(
+    app: tauri::AppHandle,
+    channel: String,
+    payload: Value,
+) -> Result<Value, String> {
+    use tauri::Manager;
+    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        raul_dashboard::memory::request(&dir, &channel, payload)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Shared::default())
         .manage(SharedCleaner::default())
         .manage(SharedNetwork::default())
         .invoke_handler(tauri::generate_handler![
+            memory_request,
             system_info,
             system_ping,
             hardware_info,

@@ -1,5 +1,6 @@
 pub mod cleanup;
 pub mod dashboard;
+pub mod memory;
 pub mod network;
 use serde::Serialize;
 use std::{
