@@ -393,7 +393,7 @@ export default function Home() {
 
   // Links oficiais do patrocinador Supremacy
   const handleOpenSupremacyDiscord = () => {
-    openExternalUrl(CONFIG?.SUPREMACY?.DISCORD || "https://discord.gg/VPS2ERa2w");
+    openExternalUrl(CONFIG?.SUPREMACY?.DISCORD || CONFIG?.DISCORD_URL || "https://discord.gg/48VVuXwPDn");
   };
 
   const handleOpenSupremacySite = () => {
@@ -568,85 +568,67 @@ export default function Home() {
       {/* ====================================================================
           SEÇÃO DE PATROCÍNIO: PROPAGANDA SUPREMACY (EXCLUSIVA NA DASHBOARD)
           ==================================================================== */}
-      <section className="space-y-1.5">
-        <div
-          className="group relative overflow-hidden rounded-2xl border border-[#1f212c] bg-[#0e0f14] hover:border-[#7A6CEB]/60 transition-all duration-300 shadow-xl shadow-black/40 hover:shadow-[0_0_30px_rgba(122,108,235,0.22)]"
-        >
-          {/* Lado Direito: Arte Original da Supremacy Nítida em Alta Definição */}
-          <div className="absolute right-0 top-0 bottom-0 w-full sm:w-[68%] md:w-[62%] lg:w-[58%] overflow-hidden pointer-events-none">
+      <section>
+        <div className="sponsor-card group relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--card-background)] transition-colors duration-300 hover:border-[var(--text-muted)]">
+          {/* Arte da Supremacy à direita, fundida ao card por um degradê em linha
+              (o pós-processador monocromático remove degradês das folhas de estilo). */}
+          <div className="absolute inset-y-0 right-0 w-full sm:w-[62%] overflow-hidden pointer-events-none">
             <img
               src={supremacyBanner}
               alt="Supremacy - Patrocinador Oficial"
-              className="w-full h-full object-cover object-[center_32%] transition-transform duration-700 ease-out group-hover:scale-105"
+              className="sponsor-art w-full h-full object-cover object-[center_30%] transition-transform duration-700 ease-out group-hover:scale-[1.03]"
             />
-            {/* Gradientes para fusão impecável com o fundo da dashboard */}
-            <div className="supremacy-fade absolute inset-0" />
-            <div className="supremacy-fade-sm absolute inset-0 sm:hidden" />
+            <div
+              className="absolute inset-0"
+              style={{ background: "linear-gradient(90deg, var(--card-background) 0%, color-mix(in srgb, var(--card-background) 70%, transparent) 38%, transparent 75%)" }}
+            />
+            <div
+              className="absolute inset-0 sm:hidden"
+              style={{ background: "linear-gradient(0deg, var(--card-background) 10%, transparent 80%)" }}
+            />
           </div>
 
-          {/* Lado Esquerdo: Conteúdo, Identidade, Descrição e Botões de Ação */}
-          <div className="relative z-10 p-4 sm:p-5 flex flex-col justify-between min-h-[145px] max-w-xl space-y-2.5">
+          <div className="relative z-10 p-5 flex flex-col gap-3 max-w-[30rem] min-h-[160px] justify-center">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#7A6CEB]/20 text-[#A69BF3] border border-[#7A6CEB]/40 shadow-[0_0_12px_rgba(122,108,235,0.25)]">
-                <Sparkles size={11} className="text-amber-400" />
-                PATROCINADOR OFICIAL
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border border-[var(--border-color)] bg-[var(--surface-secondary)] text-[var(--text-primary)]">
+                <Sparkles size={11} />
+                Patrocinador oficial
               </span>
-              <span className="text-[9.5px] font-mono uppercase tracking-widest text-[#696979] px-2 py-0.5 rounded bg-[#13141c] border border-[#1f212c]">
-                PUBLICIDADE
-              </span>
-              <button
-                type="button"
-                onClick={handleOpenSupremacySite}
-                className="text-[10px] font-medium text-[#7A6CEB]/80 hover:text-[#8B7CFF] transition-colors underline-offset-2 flex items-center gap-1 cursor-pointer"
-              >
-                <Globe size={10} />
-                supremacyhub.site
-              </button>
+              <span className="text-[9.5px] font-mono uppercase tracking-widest text-[var(--text-muted)]">Publicidade</span>
             </div>
 
             <div>
-              <h3 className="text-base sm:text-lg font-black text-white group-hover:text-purple-200 transition-colors tracking-tight leading-tight">
-                Conheça a Supremacy
-              </h3>
-              <p className="text-[11px] sm:text-xs text-[#A1A1B2] mt-1 leading-relaxed">
-                Patrocinadora oficial do <strong className="text-white font-semibold">Raul Otimização</strong>. Infraestrutura de alto desempenho, bots avançados e benefícios exclusivos para membros da comunidade.
+              <h3 className="text-lg font-black text-[var(--text-primary)] tracking-tight leading-tight">Conheça a Supremacy</h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                Parceira oficial do <strong className="text-[var(--text-primary)] font-semibold">Raul Otimização</strong>: bots avançados,
+                hospedagem de baixa latência e benefícios para quem faz parte da comunidade.
               </p>
             </div>
 
-            {/* Ações: Discord + Website Oficial */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-              {/* Botão Discord */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenSupremacyDiscord();
-                }}
-                className="px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl bg-gradient-to-r from-[#5B4EB5] to-[#7A6CEB] hover:from-[#6d5dfc] hover:to-[#8B7CFF] text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-purple-950/60 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer whitespace-nowrap"
-              >
-                <span>Discord Oficial</span>
-                <ExternalLink size={13} className="transition-transform group-hover:translate-x-0.5" />
-              </button>
-
-              {/* Botão Site Oficial */}
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   handleOpenSupremacySite();
                 }}
-                className="px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl bg-[#14151e]/90 hover:bg-[#1c1e2b] text-white font-bold text-xs flex items-center gap-2 border border-[#2c2d3d] hover:border-[#7A6CEB]/60 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer whitespace-nowrap shadow-md"
+                className="px-4 py-2 rounded-xl bg-[var(--solid)] text-[var(--on-solid)] font-bold text-xs flex items-center gap-2 transition-opacity hover:opacity-90 active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <Globe size={13} className="text-[#8B7CFF]" />
-                <span>Acessar Site</span>
-                <ExternalLink size={12} className="text-[#A1A1B2]" />
+                <Globe size={13} />
+                <span>Conhecer a Supremacy</span>
+                <ExternalLink size={12} />
               </button>
-
-              {/* Tags de Destaque */}
-              <div className="hidden lg:flex items-center gap-1.5 text-[10px] text-[#8B7CFF] font-medium ml-1">
-                <span className="px-2 py-0.5 rounded-md bg-[#14151e]/90 border border-[#232533]">⚡ Baixa Latência</span>
-                <span className="px-2 py-0.5 rounded-md bg-[#14151e]/90 border border-[#232533]">🛡️ Anti-DDoS</span>
-              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenSupremacyDiscord();
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--surface-secondary)] border border-[var(--border-color)] text-[var(--text-primary)] font-semibold text-xs flex items-center gap-2 transition-colors hover:bg-[var(--surface-hover)] active:scale-95 cursor-pointer whitespace-nowrap"
+              >
+                <span>Entrar no Discord</span>
+                <ExternalLink size={12} className="text-[var(--text-muted)]" />
+              </button>
             </div>
           </div>
         </div>

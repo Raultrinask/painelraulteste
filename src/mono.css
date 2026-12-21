@@ -160,6 +160,9 @@ html.reduce-motion .app .page-fade-enter > *{animation:none!important}
 .supremacy-fade-sm{background:linear-gradient(to top,#141414 0%,rgba(20,20,20,0) 70%)}
 html.theme-light .supremacy-fade{background:linear-gradient(to right,#ffffff 0%,rgba(255,255,255,.78) 54%,rgba(255,255,255,0) 100%)}
 html.theme-light .supremacy-fade-sm{background:linear-gradient(to top,#ffffff 0%,rgba(255,255,255,0) 70%)}
+/* Arte do patrocinador: cinza como o resto do painel, colorida ao passar o mouse. */
+html .app .sponsor-card .sponsor-art{filter:grayscale(1) brightness(.85);transition:filter .4s ease,transform .7s ease}
+html .app .sponsor-card:hover .sponsor-art{filter:none}
 
 /* Limpeza — escala monocromática nos dois temas e barra lateral compacta. */
 html .app .cleanup-page{color:var(--text-primary);gap:14px}

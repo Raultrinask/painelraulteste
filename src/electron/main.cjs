@@ -560,6 +560,7 @@ const { registerCommunityUnlockHandlers } = safeRequire("./handlers/communityUnl
 const { registerEntitlementsHandlers } = safeRequire("./handlers/entitlements.cjs");
 authDesktopModule = safeRequire("./handlers/authDesktop.cjs");
 const registerAuthHandlers = authDesktopModule?.registerAuthHandlers;
+const { registerPanelUpdateHandlers } = safeRequire("./handlers/panelUpdate.cjs");
 
 [
   { fn: registerCleanupHandlers, arg: getScriptPath },
@@ -598,6 +599,7 @@ const registerAuthHandlers = authDesktopModule?.registerAuthHandlers;
   { fn: registerCommunityUnlockHandlers, arg: app },
   { fn: registerEntitlementsHandlers, arg: app },
   { fn: registerAuthHandlers, arg: app },
+  { fn: registerPanelUpdateHandlers, arg: app },
 ].forEach(({ fn, arg }) => {
   if (typeof fn === "function") {
     try {

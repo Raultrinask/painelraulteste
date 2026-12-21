@@ -2,7 +2,7 @@
 // RAUL OTIMIZAÇÃO — MÓDULO DE AUTENTICAÇÃO SSO DESKTOP
 // authDesktop.cjs
 //
-// - Alinhado com backend/src/routes/api.js (RAUL_API_URL / RAUL_PORTAL_URL)
+// - Endereço do servidor em _serverUrl.cjs (RAUL_API_URL / RAUL_PORTAL_URL)
 // - Deep link oficial: rauloptimizer://auth
 // - Timeouts em todo fetch (AbortSignal.timeout)
 // - Polling sequencial com trava inFlight (sem sobreposição de setInterval)
@@ -18,8 +18,7 @@ const path = require("path");
 const fs = require("fs");
 const { shell, safeStorage, app: electronAppRef } = require("electron");
 
-const PORTAL_URL_SITE = process.env.RAUL_PORTAL_URL || "http://127.0.0.1:3001";
-const PORTAL_URL_API = process.env.RAUL_API_URL || process.env.RAUL_PORTAL_API || "http://127.0.0.1:3001";
+const { API_URL: PORTAL_URL_API, SITE_URL: PORTAL_URL_SITE } = require("./_serverUrl.cjs");
 const FETCH_TIMEOUT_MS = 8000;
 
 let activeServer = null;

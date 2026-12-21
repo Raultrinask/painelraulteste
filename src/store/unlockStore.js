@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { CONFIG } from "../config/links.js";
 
 const DEFAULT_CONFIG = {
-  discordInvite: CONFIG?.SUPREMACY?.DISCORD || "https://discord.gg/VPS2ERa2w",
+  discordInvite: CONFIG?.DISCORD_URL || "https://discord.gg/48VVuXwPDn",
   guildId: "108392183921820160",
   feedbackChannel: "feedback-raul",
   instructions:

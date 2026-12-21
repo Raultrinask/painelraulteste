@@ -1,7 +1,11 @@
 export const CONFIG = {
-  DISCORD_URL: "https://discord.gg/VPS2ERa2w",
+  // Discord do Raul: comunidade e canal de feedbacks do painel.
+  DISCORD_URL: "https://discord.gg/48VVuXwPDn",
+  FEEDBACK_DISCORD_URL: "https://discord.gg/48VVuXwPDn",
+  RELEASES_URL: "https://github.com/Raultrinask/painelraulteste/releases",
   SUPREMACY: {
-    DISCORD: "https://discord.gg/VPS2ERa2w",
+    // O convite antigo expirou; o card da Supremacy leva para o Discord do Raul.
+    DISCORD: null,
     WEBSITE: "https://supremacyhub.site/",
   },
   OFFICIAL_LINKS: {

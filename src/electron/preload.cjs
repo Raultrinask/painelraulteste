@@ -212,6 +212,12 @@ const validInvokeChannels = new Set([
   "auth:get-session",
   "auth:refresh-permissions",
   "auth:logout",
+
+  // Atualização do próprio painel (releases do GitHub)
+  "panel-update:check",
+  "panel-update:download",
+  "panel-update:cancel",
+  "panel-update:install",
 ]);
 
 const validEventChannels = new Set([
@@ -229,6 +235,7 @@ const validEventChannels = new Set([
   "routing:bufferbloat-progress",
   "components:progress",
   "auth:state-changed",
+  "panel-update:progress",
 ]);
 
 const safeInvoke = (channel, ...args) => {

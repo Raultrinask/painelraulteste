@@ -124,7 +124,7 @@ function isValidDiscordInviteUrl(rawUrl) {
 }
 
 const DEFAULT_CONFIG = {
-  discordInvite: "https://discord.gg/VPS2ERa2w",
+  discordInvite: "https://discord.gg/48VVuXwPDn",
   feedbackChannel: "feedback-raul",
   instructions:
     "1. Entre no servidor Discord oficial da Supremacy.\n2. Navegue até o canal #feedback-raul.\n3. Escreva sua avaliação ou comentário honesto sobre o Raul Otimização.\n4. Copie o link da mensagem enviada e informe seu usuário do Discord no formulário abaixo.",
@@ -290,7 +290,9 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
 
   ipcMain.handle("unlock:open-discord", async () => {
     const data = getRequestsData(app);
-    const candidate = data.config.discordInvite || DEFAULT_CONFIG.discordInvite;
+    // Convites salvos antes de 7.6.7 apontam para um link que expirou.
+    const saved = data.config.discordInvite;
+    const candidate = saved && !/VPS2ERa2w/i.test(saved) ? saved : DEFAULT_CONFIG.discordInvite;
     const inviteUrl = isValidDiscordInviteUrl(candidate) ? candidate : DEFAULT_CONFIG.discordInvite;
 
     data.stats.inviteClicks = (data.stats.inviteClicks || 0) + 1;
@@ -366,7 +368,7 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
         const authDesktop = require("./authDesktop.cjs");
         const session = typeof authDesktop.readSecureSession === "function" ? authDesktop.readSecureSession(app) : null;
         if (session && session.sessionToken) {
-          const apiBase = process.env.RAUL_API_URL || process.env.RAUL_PORTAL_API || "http://127.0.0.1:3001";
+          const apiBase = require("./_serverUrl.cjs").API_URL;
           if (typeof authDesktop.ensureLocalBackendRunning === "function") {
             await authDesktop.ensureLocalBackendRunning(app).catch(() => false);
           }
@@ -455,7 +457,7 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
         const authDesktop = require("./authDesktop.cjs");
         const session = typeof authDesktop.readSecureSession === "function" ? authDesktop.readSecureSession(app) : null;
         if (session && session.sessionToken) {
-          const apiBase = process.env.RAUL_API_URL || process.env.RAUL_PORTAL_API || "http://127.0.0.1:3001";
+          const apiBase = require("./_serverUrl.cjs").API_URL;
           if (typeof authDesktop.ensureLocalBackendRunning === "function") {
             await authDesktop.ensureLocalBackendRunning(app).catch(() => false);
           }

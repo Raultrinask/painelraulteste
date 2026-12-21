@@ -31,6 +31,7 @@ const BiosOptimization = createLazyPage("/otimizacao-bios");
 const Recovery = createLazyPage("/recuperacao");
 const Benchmark = createLazyPage("/benchmark");
 const SoftwareUpdater = createLazyPage("/software-updater");
+const PanelUpdate = createLazyPage("/panel-update");
 const Debloater = createLazyPage("/debloater");
 const ProgramUninstaller = createLazyPage("/uninstaller");
 const WindowsSystemRepair = createLazyPage("/system-repair");
@@ -48,6 +49,7 @@ const KEPT_PAGES = {
   "/servicos": ServicesPage,
   "/drivers": Drivers,
   "/software-updater": SoftwareUpdater,
+  "/panel-update": PanelUpdate,
   "/debloater": Debloater,
   "/uninstaller": ProgramUninstaller,
   "/system-repair": WindowsSystemRepair,

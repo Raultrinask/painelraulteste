@@ -252,11 +252,11 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
                       type="button"
                       onClick={() => {
                         setProfileOpen(false);
-                        navigate("/software-updater");
+                        navigate("/panel-update");
                       }}
                       className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
-                      <span>Atualizações</span>
+                      <span>Atualizar o painel</span>
                       <CloudDownload size={13} className="text-[var(--accent-primary)]" />
                     </button>
 
@@ -276,7 +276,7 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
                       type="button"
                       onClick={() => {
                         setProfileOpen(false);
-                        openUrl(CONFIG?.DISCORD_URL || "https://discord.gg/VPS2ERa2w");
+                        openUrl(CONFIG?.DISCORD_URL || "https://discord.gg/48VVuXwPDn");
                       }}
                       className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
@@ -306,9 +306,9 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
 
             <button
               type="button"
-              onClick={() => navigate("/software-updater")}
-              title="Verificar atualizações e downloads"
-              aria-label="Verificar atualizações e downloads"
+              onClick={() => navigate("/panel-update")}
+              title="Atualizar o painel"
+              aria-label="Atualizar o painel"
               className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-all active:scale-95 cursor-pointer"
             >
               <CloudDownload size={13.5} />

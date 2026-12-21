@@ -4,6 +4,7 @@
 // ============================================================
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { Settings, X, Save, Cpu, ShieldCheck, FileText, ListFilter, KeyRound, Info, AlertTriangle } from "lucide-react";
 import { useThemeStore } from "../lib/theme.js";
 import { BRANDING } from "../config/branding.js";
@@ -39,6 +40,7 @@ function getEffectiveReducedMotion() {
 }
 
 export default function SettingsModal({ isOpen, onClose, isPinned, onTogglePin, onOpenWizard }) {
+  const navigate = useNavigate();
   const themeMode = useThemeStore((s) => s.mode);
   const setThemeMode = useThemeStore((s) => s.setTheme);
 
@@ -301,7 +303,14 @@ export default function SettingsModal({ isOpen, onClose, isPinned, onTogglePin, 
             <AuditTab auditLogs={auditLogs} isLoadingLogs={isLoadingLogs} onRefresh={fetchAuditLogs} />
           )}
           {activeTab === "supremacy" && <SupremacyTab />}
-          {activeTab === "about" && <AboutTab />}
+          {activeTab === "about" && (
+            <AboutTab
+              onOpenUpdates={() => {
+                onClose?.();
+                navigate("/panel-update");
+              }}
+            />
+          )}
         </main>
 
         <footer className="px-6 py-3.5 border-t border-[var(--border-color)] bg-[var(--card-background)] flex items-center justify-end">
