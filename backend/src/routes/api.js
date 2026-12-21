@@ -974,8 +974,11 @@ function createApiRouter(customDb = null, options = {}) {
 
       return sendJson(404, { ok: false, error: `Rota não encontrada: ${pathname}` });
     } catch (err) {
-      console.error("[API Router Erro]:", err?.message || err);
       if (res.headersSent || res.writableEnded) return;
+      if (err?.code === "INVALID_DEVICE_REQUEST") {
+        return sendJson(400, { ok: false, error: err.message });
+      }
+      console.error("[API Router Erro]:", err?.message || err);
       return sendJson(500, { ok: false, error: "Erro interno no servidor." });
     }
   };

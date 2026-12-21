@@ -128,7 +128,7 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
   assert.equal(db.getUserById(user.id).plan, "VIP");
 
   // 4. Device code + PKCE S256 + single-use + assinatura Ed25519 verificável
-  const verifier = "pkce_verifier_secret_string_for_test_only";
+  const verifier = "pkce_verifier_secret_string_for_test_only_0123456789";
   const challenge = sha256Base64Url(verifier);
   const dcRes = await fetch(`${baseUrl}/api/auth/device-code`, {
     method: "POST",
@@ -253,7 +253,7 @@ test("Fluxo navegador Discord OAuth2: guia sem credenciais, start, callback e PK
   });
 
   const unconfUrl = `http://127.0.0.1:${serverUnconfigured.address().port}`;
-  const verifier = "pkce_oauth_flow_verifier_123456";
+  const verifier = "pkce_oauth_flow_verifier_123456_0123456789abcdef";
   const challenge = sha256Base64Url(verifier);
 
   const guideRes = await fetch(
@@ -615,4 +615,53 @@ test("Webhook sem configuração ou assinatura válida não altera o banco", asy
   assert.equal(service.verifySignature(body, valid), true);
   assert.equal(service.verifySignature(body, "sha256=" + valid), true);
   assert.equal(service.verifySignature(Buffer.concat([body, Buffer.from(" ")]), valid), false);
+});
+
+test("PKCE S256 obrigatório: valida entradas antes de criar pareamento e rejeita registros antigos sem desafio", async (t) => {
+  const { AuthService, computeS256Challenge } = require("../backend/src/services/authService.js");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-pkce-"));
+  const db = new Database(path.join(tmpDir, "db.json"));
+  const auth = new AuthService(db);
+  const server = await startServer(0, db, { host: "127.0.0.1", loadEnv: false, disableRateLimit: true });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  const verifier = "test_verifier_" + "a".repeat(50);
+  const challenge = computeS256Challenge(verifier);
+  const url = "http://127.0.0.1:" + server.address().port + "/api/auth/device-code";
+  const post = body => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const before = Object.keys(db.data.device_authorizations).length;
+  for (const body of [
+    {}, { codeChallenge: "invalid" }, { codeChallenge: 123 },
+    { codeChallenge: challenge + "=" }, { codeChallenge: challenge, deviceName: "x".repeat(129) },
+    { codeChallenge: challenge, machineGuid: {} }, { codeChallenge: challenge, state: "x".repeat(129) },
+    { codeChallenge: challenge, redirectPort: 80 },
+  ]) {
+    const response = await post(body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+  }
+  assert.equal(Object.keys(db.data.device_authorizations).length, before);
+  const user = db.createUser({ username: "pkce-test" });
+  const legacy = db.createDeviceAuthorization({ device_name: "Legacy" });
+  assert.equal(auth.confirmDeviceCode(legacy.code, user.id).ok, false);
+  // Mesmo que um registro antigo já esteja autorizado, jamais emitir seu token.
+  assert.equal(db.authorizeDevice(legacy.code, user.id).ok, true);
+  const denied = auth.pollDeviceCode(legacy.code, verifier);
+  assert.equal(denied.status, "INVALID_PKCE");
+  assert.equal(denied.sessionToken, undefined);
+  const response = await post({ deviceName: "Test-PC", machineGuid: "test-machine", state: "test_state", redirectPort: 54321, codeChallenge: challenge });
+  assert.equal(response.status, 200);
+  const { code } = await response.json();
+  assert.equal(auth.confirmDeviceCode(code, user.id).ok, true);
+  for (const invalid of [undefined, "short", "b".repeat(64), {}, "a".repeat(129)]) {
+    const rejected = auth.pollDeviceCode(code, invalid);
+    assert.equal(rejected.status, "INVALID_PKCE");
+    assert.equal(rejected.sessionToken, undefined);
+  }
+  const authorized = auth.pollDeviceCode(code, verifier);
+  assert.equal(authorized.status, "AUTHORIZED");
+  assert.ok(authorized.sessionToken);
+  assert.equal(authorized.user.id, user.id);
+  assert.equal(auth.pollDeviceCode(code, verifier).status, "USED");
 });
