@@ -1,124 +1,160 @@
-// Somente os seis ajustes especializados usam os scripts já distribuídos pelo Electron.
+// Formatos de cópia da versão anterior do Tauri. Nunca use caminhos do JSON para escrever.
 use super::*;
-use std::{
-    io::{Read, Write},
-    os::windows::process::CommandExt,
-    process::{Command, Stdio},
-    thread,
-    time::{Duration, Instant},
-};
-use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-const STATUS: &str = include_str!("../../../resources/scripts/optimization-status.ps1");
-const CHANGE: &str = include_str!("../../../resources/scripts/optimize.ps1");
-
-pub(super) fn valid(id: &str, s: &Value) -> bool {
-    if s["tweak"] != id {
-        return false;
-    }
-    let entries = |field: &str| s[field].as_array().filter(|rows| !rows.is_empty());
-    match id{
- "disable_nagle"=>entries("registry").is_some_and(|rows|rows.iter().all(|r|{
- r["path"].as_str().and_then(|p|p.strip_prefix(r"HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\")).is_some_and(|k|uuid::Uuid::parse_str(k).is_ok())&&
- matches!(r["name"].as_str(),Some("TcpAckFrequency"|"TcpDelAckTicks"|"TCPNoDelay"))&&
- (r["exists"]==false||(r["exists"]==true&&r["kind"]=="DWord"&&r["value"].as_i64().is_some()))
- })),
- "disable_usb_selective_suspend"=>s["plan"].as_str().is_some_and(|p|uuid::Uuid::parse_str(p).is_ok())&&["ac","dc"].iter().all(|k|s[*k]==0||s[*k]==1),
- "disable_nic_interrupt_moderation"|"disable_nic_eee"=>entries("adapters").is_some_and(|rows|rows.iter().all(|a|{
- a["guid"].as_str().is_some_and(|g|uuid::Uuid::parse_str(g).is_ok())&&a["value"].as_array().is_some_and(|v|!v.is_empty()&&v.iter().all(|n|n.as_u64().is_some()||n.as_str().is_some_and(|x|x.parse::<u32>().is_ok())))
- })),
- "disable_telemetry_tasks"=>entries("tasks").is_some_and(|rows|rows.iter().all(|v|{
- let Some((path,name))=v["path"].as_str().zip(v["name"].as_str())else{return false};
- matches!(v["state"].as_str(),Some("Disabled"|"Ready"|"Running"|"Queued"))&&
- [r"\Microsoft\Windows\Power Efficiency Diagnostics\AnalyzeSystem",r"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",r"\Microsoft\Windows\NetTrace\GatherNetworkInfo",r"\Microsoft\Windows\Device Information\Device",r"\Microsoft\Windows\Maps\MapsUpdateTask"].contains(&format!("{path}{name}").as_str())
- })),
- _=>false}
+use uuid::Uuid;
+pub(super) const TCP: &str =
+    r"HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\";
+pub(super) const NAMES: [&str; 3] = ["TcpAckFrequency", "TCPNoDelay", "TcpDelAckTicks"];
+pub(super) const TASKS: [&str; 5] = [
+    r"\Microsoft\Windows\Power Efficiency Diagnostics\AnalyzeSystem",
+    r"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",
+    r"\Microsoft\Windows\NetTrace\GatherNetworkInfo",
+    r"\Microsoft\Windows\Device Information\Device",
+    r"\Microsoft\Windows\Maps\MapsUpdateTask",
+];
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Target {
+    Tcp(Uuid, usize),
+    Usb(Uuid, bool),
+    Nic(Uuid),
+    Task(usize),
 }
-fn run(script: &'static str, ids: &str, action: &str, dir: &Path) -> Result<String, String> {
-    let mut buf = [0u16; 32768];
-    let len = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
-    if len == 0 || len >= buf.len() {
-        return Err("System32 indisponível.".into());
+use Target::*;
+pub(super) type State = std::collections::BTreeMap<Target, Option<u32>>;
+pub(super) fn decode(id: &str, s: &Value) -> Option<State> {
+    if s["tweak"] != id {
+        return None;
     }
-    let root = String::from_utf16(&buf[..len]).map_err(|_| "Diretório inválido.")?;
-    // O código é incorporado na compilação. Os dados entram como parâmetros separados.
-    let invoke = if action.is_empty() {
-        "& $script -OnlyIds $env:RAUL_OPT_IDS"
-    } else {
-        "& $script -Tweak $env:RAUL_OPT_IDS -Action $env:RAUL_OPT_ACTION -SnapshotDir $env:RAUL_OPT_DIR"
-    };
-    let command=format!("$ErrorActionPreference='Stop'; [Console]::InputEncoding=[Text.UTF8Encoding]::new($false); $script=[scriptblock]::Create([Console]::In.ReadToEnd()); {invoke}");
-    let mut child = Command::new(Path::new(&root).join(r"WindowsPowerShell\v1.0\powershell.exe"))
-        .current_dir(&root)
-        .env("RAUL_OPT_IDS", ids)
-        .env("RAUL_OPT_ACTION", action)
-        .env("RAUL_OPT_DIR", dir)
-        .args(["-NoProfile", "-NonInteractive", "-Command", &command])
-        .creation_flags(0x08000000)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let mut input = child.stdin.take().unwrap();
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let write =
-        thread::spawn(move || input.write_all(script.trim_start_matches('\u{feff}').as_bytes()));
-    fn read(pipe: impl Read) -> String {
-        let mut bytes = vec![];
-        let _ = pipe.take(2_000_000).read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-    let stdout = thread::spawn(move || read(out));
-    let stderr = thread::spawn(move || read(err));
-    let start = Instant::now();
-    let exit = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if start.elapsed() < Duration::from_secs(60) => {
-                thread::sleep(Duration::from_millis(50))
+    let mut out = State::new();
+    let guid = |v: &Value| Uuid::parse_str(v.as_str()?).ok();
+    match id {
+        "disable_nagle" => {
+            for r in s["registry"].as_array()? {
+                let g = Uuid::parse_str(r["path"].as_str()?.strip_prefix(TCP)?).ok()?;
+                let i = NAMES.iter().position(|n| r["name"] == *n)?;
+                let value = if r["exists"].as_bool()? {
+                    if r["kind"] != "DWord" {
+                        return None;
+                    }
+                    let n = r["value"].as_i64()?;
+                    if !(i32::MIN as i64..=u32::MAX as i64).contains(&n) {
+                        return None;
+                    }
+                    Some(n as u32)
+                } else {
+                    None
+                };
+                if out.insert(Tcp(g, i), value).is_some() {
+                    return None;
+                }
             }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Tempo limite. Atualize a leitura antes de repetir.".into());
+            for k in out.keys() {
+                if let Tcp(g, _) = k {
+                    if !(0..3).all(|i| out.contains_key(&Tcp(*g, i))) {
+                        return None;
+                    }
+                }
             }
         }
-    };
-    let text = stdout.join().unwrap_or_default();
-    let msg = stderr.join().unwrap_or_default();
-    if !exit.success() || !matches!(write.join(), Ok(Ok(()))) {
-        return Err(format!(
-            "Windows não confirmou a operação. {}",
-            if msg.trim().is_empty() { &text } else { &msg }
-        )
-        .chars()
-        .take(512)
-        .collect());
+        "disable_usb_selective_suspend" => {
+            for (dc, key) in [(false, "ac"), (true, "dc")] {
+                let v = s[key].as_u64()?;
+                if v > 1 {
+                    return None;
+                }
+                out.insert(Usb(guid(&s["plan"])?, dc), Some(v as u32));
+            }
+        }
+        "disable_nic_interrupt_moderation" | "disable_nic_eee" => {
+            for a in s["adapters"].as_array()? {
+                let [v] = a["value"].as_array()?.as_slice() else {
+                    return None;
+                };
+                let n = if let Some(s) = v.as_str() {
+                    s.parse::<u32>().ok()?
+                } else {
+                    v.as_u64()?.try_into().ok()?
+                };
+                if out.insert(Nic(guid(&a["guid"])?), Some(n)).is_some() {
+                    return None;
+                }
+            }
+        }
+        "disable_telemetry_tasks" => {
+            for t in s["tasks"].as_array()? {
+                let name = format!("{}{}", t["path"].as_str()?, t["name"].as_str()?);
+                let i = TASKS.iter().position(|n| *n == name)?;
+                let v = match t["state"].as_str()? {
+                    "Disabled" => 0,
+                    "Ready" | "Running" | "Queued" => 1,
+                    _ => return None,
+                };
+                if out.insert(Task(i), Some(v)).is_some() {
+                    return None;
+                }
+            }
+        }
+        _ => return None,
     }
-    Ok(text)
+    (!out.is_empty()).then_some(out)
 }
-pub(super) fn status(id: Option<&str>) -> Result<Vec<Value>, String> {
-    let ids = ITEMS
-        .iter()
-        .filter(|t| t.rules.is_empty() && id.is_none_or(|v| v == t.id))
-        .map(|t| t.id.as_str())
-        .collect::<Vec<_>>()
-        .join(",");
-    if ids.is_empty() {
-        return Err("Ajuste inválido.".into());
-    }
-    let output = run(STATUS, &ids, "", Path::new(""))?;
-    let data: Value = serde_json::from_str(output.trim().lines().last().unwrap_or_default())
-        .map_err(|_| "Estado indisponível.")?;
-    data["checks"]
-        .as_array()
-        .cloned()
-        .ok_or("Verificação indisponível.".into())
+pub(super) fn valid(id: &str, s: &Value) -> bool {
+    decode(id, s).is_some()
 }
-pub(super) fn change(dir: &Path, id: &str, action: &str) -> Result<(), String> {
-    if !find(id)?.rules.is_empty() {
-        return Err("Ajuste inválido.".into());
+pub(super) fn encode(id: &str, state: &State) -> Value {
+    let mut s = json!({"tweak":id,"registry":[],"tasks":[],"adapters":[]});
+    for (&key, &v) in state {
+        match key {
+ Tcp(g,i)=>s["registry"].as_array_mut().unwrap().push(json!({"path":format!("{TCP}{}",g.braced()),"name":NAMES[i],"exists":v.is_some(),"kind":"DWord","value":v})),
+ Usb(g,dc)=>{s["plan"]=json!(g.to_string());s[if dc{"dc"}else{"ac"}]=json!(v)},
+ Nic(g)=>s["adapters"].as_array_mut().unwrap().push(json!({"guid":g.to_string(),"name":g.to_string(),"value":[v]})),
+ Task(i)=>{let (path,name)=TASKS[i].rsplit_once('\\').unwrap();s["tasks"].as_array_mut().unwrap().push(json!({"path":format!("{path}\\"),"name":name,"state":if v==Some(0){"Disabled"}else{"Ready"}}))}
+ }
     }
-    run(CHANGE, id, action, dir).map(|_| ())
+    s
+}
+pub(super) fn desired(key: Target, reset: bool) -> Option<u32> {
+    match key {
+        Tcp(_, i) => (!reset).then_some(u32::from(i != 2)),
+        _ => Some(u32::from(reset)),
+    }
+}
+pub(super) trait Device {
+    fn read(&self, key: Target) -> Result<Option<u32>, String>;
+    fn write(&self, key: Target, value: Option<u32>) -> Result<(), String>;
+}
+pub(super) fn apply(device: &impl Device, before: &State, after: &State) -> Result<(), String> {
+    if before.is_empty() || before.keys().ne(after.keys()) {
+        return Err("Destino original indisponível.".into());
+    }
+    let mut attempted = Vec::new();
+    for (&key, &v) in after {
+        let result = (|| {
+            if device.read(key)? != before[&key] {
+                return Err("Configuração alterada durante a operação.".to_string());
+            }
+            if v != before[&key] {
+                attempted.push(key);
+                device.write(key, v)?;
+                if device.read(key)? != v {
+                    return Err("O Windows não confirmou a gravação.".into());
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let mut restored = true;
+            for k in attempted.into_iter().rev() {
+                if device.read(k) == Ok(after[&k]) {
+                    let _ = device.write(k, before[&k]);
+                }
+                restored &= device.read(k) == Ok(before[&k]);
+            }
+            return Err(if restored {
+                e
+            } else {
+                format!("{e} Reversão incompleta. Confira o estado antes de repetir.")
+            });
+        }
+    }
+    Ok(())
 }

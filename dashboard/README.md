@@ -190,7 +190,7 @@ Antes da distribuição, valide em Windows com o portal de homologação o login
 
 ## Otimizações do Windows no Tauri
 
-Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Seis ajustes ainda usam os scripts PowerShell incorporados ao aplicativo (HPET, Nagle, suspensão seletiva USB, moderação de interrupções, Ethernet econômica e tarefas de telemetria). Serviços, Discos e Benchmark FPS continuam em telas do Electron.
+Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Os seis ajustes especializados usam Rust sem iniciar processos externos. Nagle usa o Registro por interface, USB usa os índices AC e DC do plano, HPET usa o provedor WMI do BCD e as cinco tarefas permitidas usam o Agendador via COM. A moderação de interrupções e a Ethernet econômica usam as propriedades do driver no Registro e reiniciam a placa via WMI. A conexão pode cair temporariamente. Serviços, Discos e Benchmark FPS continuam em telas do Electron.
 
 Antes de alternar entre versões, reverta os ajustes que deseja desfazer no aplicativo de origem. O Tauri mantém cópias próprias em `optimization` no diretório local de dados do aplicativo. Restaurar padrões sem cópia pode substituir personalizações. A remoção da configuração de HPET é manual e não oferece reversão automática. O lote exige VIP e só inclui os seis ajustes permitidos por `batchTweaks.json`.
 
@@ -206,3 +206,24 @@ ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/optimizat
 ```
 
 Cada resultado representa a mediana por conjunto em 21 séries de 1.000 repetições após aquecimento. O Rust valida os valores na ordem do catálogo e o Electron procura as entradas. A medição exclui disco, Registro, IPC, renderização e PowerShell.
+
+### Ajustes especializados
+
+O Tauri lê as cópias anteriores dos cinco ajustes reversíveis. A restauração procura o GUID original da placa ou do plano, mesmo após uma troca de plano. Se o destino estiver ausente, preserve a cópia e reconecte o dispositivo antes de tentar de novo. A opção HPET remove apenas a configuração explícita de `useplatformclock` da entrada de inicialização atual.
+
+Em uma VM Windows, execute o teste de leitura como administrador. Confira quais ajustes foram identificados como indisponíveis e compare com o hardware presente.
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml --locked windows_special_read_only -- --ignored --nocapture
+```
+
+Antes de testar gravações, crie um instantâneo da VM e use um console local. Teste os ajustes de rede em uma placa compatível. Verifique se os valores originais retornam após reverter, incluindo os valores ausentes do TCP, as tarefas já desabilitadas e os dois índices USB após mudar de plano. Restaure o instantâneo da VM depois do teste de HPET.
+
+Para medir leitura e validação de cinco arquivos temporários por conjunto, execute em Bash.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --release --no-default-features --locked benchmark_special -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/special-bench.cjs
+```
+
+Os dois testes usam os mesmos dados e medem a mediana de 21 séries de 500 conjuntos após quatro séries de aquecimento. O HPET não gera cópia. O teste inclui metadados, leitura em cache, interpretação do JSON e validação. Ele não mede chamadas aos provedores do Windows nem a duração de uma otimização.

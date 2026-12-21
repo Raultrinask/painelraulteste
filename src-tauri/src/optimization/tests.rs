@@ -174,3 +174,134 @@ fn unrelated_change_is_not_rolled_back() {
     assert_eq!(reg.read(&t.rules[0]).unwrap(), initial[0]);
     assert_eq!(reg.read(&t.rules[1]).unwrap(), desired[1]);
 }
+
+mod special {
+    use super::super::compatibility::{Target::*, *};
+    use super::super::{backup, find, json, ITEMS};
+    use std::cell::RefCell;
+    use uuid::Uuid;
+    const IDS: [&str; 5] = [
+        "disable_nagle",
+        "disable_nic_eee",
+        "disable_nic_interrupt_moderation",
+        "disable_telemetry_tasks",
+        "disable_usb_selective_suspend",
+    ];
+    fn samples() -> [State; 5] {
+        let g = Uuid::from_u128(0x12345678_1234_1234_1234_123456789abc);
+        [
+            State::from([
+                (Tcp(g, 0), None),
+                (Tcp(g, 1), Some(1)),
+                (Tcp(g, 2), Some(2)),
+            ]),
+            State::from([(Nic(g), Some(1))]),
+            State::from([(Nic(g), Some(0))]),
+            State::from([(Task(0), Some(0)), (Task(4), Some(1))]),
+            State::from([(Usb(g, false), Some(1)), (Usb(g, true), Some(0))]),
+        ]
+    }
+    #[test]
+    fn round_trip() {
+        for (id, before) in IDS.into_iter().zip(samples()) {
+            let snapshot = encode(id, &before);
+            assert_eq!(decode(id, &snapshot), Some(before));
+            assert!(!valid("disable_hpet", &snapshot));
+        }
+        assert_eq!(ITEMS.iter().filter(|t| t.rules.is_empty()).count(), 6);
+    }
+    #[test]
+    fn legacy_and_corrupt() {
+        let [tcp, nic, _, tasks, usb] = samples();
+        let mut t = encode(IDS[0], &tcp);
+        t["registry"][1]["value"] = json!(-1);
+        assert_eq!(
+            decode(IDS[0], &t).unwrap().values().nth(1),
+            Some(&Some(u32::MAX))
+        );
+        t["registry"].as_array_mut().unwrap().pop();
+        assert!(!valid(IDS[0], &t));
+        let mut n = encode(IDS[1], &nic);
+        n["adapters"][0]["value"] = json!(["1"]);
+        assert!(valid(IDS[1], &n));
+        n["adapters"][0]["guid"] = json!("invalid");
+        assert!(!valid(IDS[1], &n));
+        let mut s = encode(IDS[3], &tasks);
+        s["tasks"][0]["state"] = json!("Running");
+        assert!(valid(IDS[3], &s));
+        s["tasks"][0]["name"] = json!("Other");
+        assert!(!valid(IDS[3], &s));
+        let mut p = encode(IDS[4], &usb);
+        p["dc"] = json!(2);
+        assert!(!valid(IDS[4], &p));
+    }
+    struct Fake(RefCell<State>, Option<Target>);
+    impl Device for Fake {
+        fn read(&self, k: Target) -> Result<Option<u32>, String> {
+            Ok(self.0.borrow()[&k])
+        }
+        fn write(&self, k: Target, v: Option<u32>) -> Result<(), String> {
+            self.0.borrow_mut().insert(k, v);
+            if self.1 == Some(k) {
+                return Err("driver".into());
+            }
+            Ok(())
+        }
+    }
+    #[test]
+    fn apply_restore_reset() {
+        for before in samples() {
+            let dev = Fake(RefCell::new(before.clone()), None);
+            for reset in [false, true] {
+                let after = before.keys().map(|&k| (k, desired(k, reset))).collect();
+                apply(&dev, &before, &after).unwrap();
+                assert_eq!(*dev.0.borrow(), after);
+                apply(&dev, &after, &before).unwrap();
+                assert_eq!(*dev.0.borrow(), before);
+            }
+        }
+    }
+    #[test]
+    fn partial_write_and_concurrent_change() {
+        let before = samples()[0].clone();
+        let after = before.keys().map(|&k| (k, desired(k, false))).collect();
+        let last = *before.keys().last().unwrap();
+        let dev = Fake(RefCell::new(before.clone()), Some(last));
+        assert!(apply(&dev, &before, &after).is_err());
+        assert_eq!(*dev.0.borrow(), before);
+        dev.0.borrow_mut().insert(last, Some(9));
+        assert!(apply(&dev, &before, &after).is_err());
+        assert_eq!(dev.0.borrow()[&last], Some(9));
+        assert_eq!(dev.0.borrow().values().next(), Some(&None));
+    }
+    #[test]
+    #[ignore]
+    fn benchmark_special() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let mut ids = Vec::new();
+        for (id, s) in IDS.into_iter().zip(samples()) {
+            std::fs::write(
+                dir.join(format!("{id}.snapshot.json")),
+                encode(id, &s).to_string(),
+            )
+            .unwrap();
+            ids.push(find(id).unwrap());
+        }
+        let mut times = vec![];
+        for b in 0..25 {
+            let start = std::time::Instant::now();
+            for _ in 0..500 {
+                for t in &ids {
+                    assert!(backup(&dir, t).unwrap().is_some())
+                }
+            }
+            if b >= 4 {
+                times.push(start.elapsed().as_secs_f64() * 2000.)
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!("Rust 5 backups us {}", times[10]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

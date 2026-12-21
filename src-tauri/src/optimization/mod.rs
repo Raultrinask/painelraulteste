@@ -2,7 +2,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{path::Path, sync::LazyLock};
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 mod compatibility;
 #[cfg(windows)]
 mod power;
@@ -290,4 +290,28 @@ fn update(
         }
     }
     Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn backup(dir: &Path, t: &Tweak) -> Result<Option<Value>, String> {
+    use std::{fs, io::ErrorKind};
+    let path = dir.join(format!("{}.snapshot.json", t.id));
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Ok(m) if m.is_file() && m.len() <= 1024 * 1024 => {}
+        _ => return Err("Backup ilegível ou incompatível.".into()),
+    }
+    let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(data.trim_start_matches('\u{feff}'))
+        .map_err(|_| "Backup corrompido.")?;
+    let compatible = if t.rules.is_empty() {
+        compatibility::valid(&t.id, &v)
+    } else {
+        valid(t, &v)
+    };
+    if compatible {
+        Ok(Some(v))
+    } else {
+        Err("Backup inválido. Configuração preservada.".into())
+    }
 }

@@ -8,6 +8,7 @@ use std::{
 };
 use winreg::{enums::*, RegKey};
 mod gpu;
+mod special;
 static LOCK: Mutex<()> = Mutex::new(());
 struct Windows;
 fn key(path: &str) -> (RegKey, &str) {
@@ -97,27 +98,6 @@ fn cpu() -> String {
 fn read(t: &Tweak) -> Result<Vec<Value>, String> {
     t.rules.iter().map(|r| Windows.read(r)).collect()
 }
-fn backup(dir: &Path, t: &Tweak) -> Result<Option<Value>, String> {
-    let path = dir.join(format!("{}.snapshot.json", t.id));
-    match fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Ok(m) if m.is_file() && m.len() <= 1024 * 1024 => {}
-        _ => return Err("Backup ilegível ou incompatível.".into()),
-    }
-    let data = fs::read_to_string(path).map_err(error)?;
-    let v: Value = serde_json::from_str(data.trim_start_matches('\u{feff}'))
-        .map_err(|_| "Backup corrompido.")?;
-    let compatible = if t.rules.is_empty() {
-        compatibility::valid(&t.id, &v)
-    } else {
-        valid(t, &v)
-    };
-    if compatible {
-        Ok(Some(v))
-    } else {
-        Err("Backup inválido. Configuração preservada.".into())
-    }
-}
 fn check(dir: &Path, t: &Tweak, build: u32, extra: &[Value]) -> Value {
     let mut check = if !supported(t, build) {
         json!({"status":"unsupported"})
@@ -161,7 +141,7 @@ fn change(dir: &Path, t: &Tweak, action: &str) -> Result<(), String> {
         if (action == "revert") != old.is_some() {
             return Err("Confira o backup antes de alterar este ajuste.".into());
         }
-        return compatibility::change(dir, &t.id, action);
+        return special::change(dir, t, action, old.as_ref());
     }
     let current = read(t)?;
     let desired = targets(t, action, &current, old.as_ref())?;
@@ -207,13 +187,13 @@ pub(super) fn request(dir: &Path, channel: &str, p: &Value) -> Reply {
     if channel.starts_with("gpu:") {
         return gpu::request(channel, p);
     }
+    let _lock = LOCK.lock().map_err(|_| "Otimização indisponível.")?;
     if channel.starts_with("power_manager:") {
         return power::request(channel, p);
     }
-    let _lock = LOCK.lock().map_err(|_| "Otimização indisponível.")?;
     let build = build();
     if channel == "opt:status" {
-        let extra = compatibility::status(None).unwrap_or_default();
+        let extra = special::status(None);
         let checks = ITEMS
             .iter()
             .map(|t| check(dir, t, build, &extra))
@@ -225,12 +205,22 @@ pub(super) fn request(dir: &Path, channel: &str, p: &Value) -> Reply {
     let start = Instant::now();
     let result = change(dir, t, action);
     let extra = if t.rules.is_empty() {
-        compatibility::status(Some(&t.id)).unwrap_or_default()
+        special::status(Some(&t.id))
     } else {
         vec![]
     };
     let state = check(dir, t, build, &extra);
+    // A placa pode ficar temporariamente offline após Restart. A gravação já
+    // foi relida em cada adaptador pelo GUID, inclusive ao restaurar offline.
     let confirmed = match action {
+        _ if t.id.starts_with("disable_nic_") => {
+            state["backup"]
+                == if action == "apply" {
+                    "valid"
+                } else {
+                    "missing"
+                }
+        }
         "apply" => {
             state["status"] == "applied" && (t.id == "disable_hpet" || state["backup"] == "valid")
         }

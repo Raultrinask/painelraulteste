@@ -141,3 +141,36 @@ pub(super) fn request(channel: &str, p: &Value) -> Reply {
     }
     Ok(json!({"ok":true,"plans":updated,"guid":guid}))
 }
+
+pub(super) fn active() -> Result<Uuid, String> {
+    allocated(|p| unsafe { PowerGetActiveScheme(null_mut(), p) }).map(id)
+}
+pub(super) fn usb(plan: Uuid, dc: bool, write: Option<u32>) -> Result<u32, String> {
+    let g = GUID::from_u128(plan.as_u128());
+    let sub = GUID::from_u128(0x2a737441_1930_4402_8d77_b2bebba308a3);
+    let setting = GUID::from_u128(0x48e6b7a6_50f5_4782_a5d4_53bb8f07e226);
+    let mut value = 0;
+    unsafe {
+        if let Some(v) = write {
+            let set = if dc {
+                PowerWriteDCValueIndex
+            } else {
+                PowerWriteACValueIndex
+            };
+            check(set(null_mut(), &g, &sub, &setting, v))?;
+            if active()? == plan {
+                check(PowerSetActiveScheme(null_mut(), &g))?;
+            }
+        }
+        let get = if dc {
+            PowerReadDCValueIndex
+        } else {
+            PowerReadACValueIndex
+        };
+        check(get(null_mut(), &g, &sub, &setting, &mut value))?;
+    }
+    if value > 1 {
+        return Err("Plano USB incompatível.".into());
+    }
+    Ok(value)
+}
