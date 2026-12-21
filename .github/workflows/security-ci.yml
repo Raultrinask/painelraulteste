@@ -33,8 +33,10 @@ jobs:
       - name: Build frontend before regression tests
         if: ${{ !cancelled() }}
         run: npm run build
-      - name: Full regression suite
-        if: ${{ !cancelled() }}
+      # The complete suite invokes Windows-native registry, services and tracert.
+      # Keep the portable security, static and frontend checks on both runners.
+      - name: Full Windows regression suite
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
         run: npm test
 
   frontend-build:
