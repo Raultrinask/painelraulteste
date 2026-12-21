@@ -204,7 +204,7 @@ Antes da distribuição, valide em Windows com o portal de homologação o login
 
 ## Otimizações do Windows no Tauri
 
-Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Os seis ajustes especializados usam Rust sem iniciar processos externos. Nagle usa o Registro por interface, USB usa os índices AC e DC do plano, HPET usa o provedor WMI do BCD e as cinco tarefas permitidas usam o Agendador via COM. A moderação de interrupções e a Ethernet econômica usam as propriedades do driver no Registro e reiniciam a placa via WMI. A conexão pode cair temporariamente. Discos e Benchmark FPS continuam em telas do Electron.
+Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Os seis ajustes especializados usam Rust sem iniciar processos externos. Nagle usa o Registro por interface, USB usa os índices AC e DC do plano, HPET usa o provedor WMI do BCD e as cinco tarefas permitidas usam o Agendador via COM. A moderação de interrupções e a Ethernet econômica usam as propriedades do driver no Registro e reiniciam a placa via WMI. A conexão pode cair temporariamente. O Benchmark FPS continua no Electron.
 
 Antes de alternar entre versões, reverta os ajustes que deseja desfazer no aplicativo de origem. O Tauri mantém cópias próprias em `optimization` no diretório local de dados do aplicativo. Restaurar padrões sem cópia pode substituir personalizações. A remoção da configuração de HPET é manual e não oferece reversão automática. O lote exige VIP e só inclui os seis ajustes permitidos por `batchTweaks.json`.
 
@@ -262,3 +262,29 @@ ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/services-
 Os testes montam as linhas dos 18 serviços em modo manual e parados, com e sem conversão para JSON. O Electron indexa a lista simulada por nome. O Rust recebe o estado na consulta de cada item do catálogo. A mediana usa 21 séries de 1.000 listas após quatro séries de aquecimento. A comparação exclui consultas ao Windows, execução de PowerShell, IPC e renderização.
 
 Em uma VM Windows de teste, confira a lista sem elevação. Com um instantâneo da VM e privilégios administrativos, altere um serviço dispensável, compare seu modo com o console de Serviços do Windows e restaure o modo original. Verifique também a cópia local antes de testar o lote em uma VM descartável.
+
+## Discos e SSD
+
+A tela usa as APIs Win32 para listar volumes fixos acessíveis, ler o nome e medir capacidade e espaço livre. A unidade inicial é a do Windows quando disponível. Atualizar preserva a seleção. Se a unidade desaparecer, selecione outra antes de executar uma ação.
+
+As consultas básicas funcionam como convidado. Abra como administrador para realizar manutenção e consultar a reserva do Windows. A edição Tauri segue a permissão VIP de manutenção avançada para a ação global SATA / NTFS / TRIM.
+
+- **Otimizar** usa a opção `/O` do Windows na unidade selecionada. **CHKDSK** executa a verificação online `/scan` do NTFS.
+- **Armazenamento reservado** consulta e altera a reserva via DISM. A confirmação exige nova leitura. Aguarde atualizações pendentes antes de repetir uma operação recusada.
+- **SATA / NTFS / TRIM** modifica o comportamento de último acesso do NTFS no sistema e solicita TRIM em todos os volumes fixos identificados como SSD compatível via WMI. A identificação cruza os identificadores físicos e as partições. Identificadores ausentes ou ambíguos são descartados. O indicador de estado reflete o ajuste NTFS. O resultado do TRIM aparece na mensagem da operação.
+- Antes da alteração global, o painel exporta as chaves disponíveis para a subpasta `disk` dos dados locais do aplicativo. A cópia de FileSystem é obrigatória. Uma falha de TRIM pode ocorrer depois de o ajuste NTFS ser aplicado.
+
+O backend Rust usa os utilitários do Windows em System32 (defrag, chkdsk, dism, reg e fsutil) sem executar PowerShell. Não é necessário instalar ferramentas extras. A tela não fornece diagnóstico SMART.
+
+### Validação e desempenho
+
+No Windows, execute o teste de leitura com `cargo test --manifest-path src-tauri/Cargo.toml --locked windows_disk_read_only -- --ignored --nocapture`. Compare os volumes com o Gerenciamento de Disco. Teste alterações em máquina de teste com cópia de segurança, verificando a seleção, os relatórios de erro e a reserva antes e depois da operação.
+
+Para reproduzir a comparação em Bash, execute na raiz do projeto.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --release --no-default-features --locked bench_disks -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/disk-bench.cjs
+```
+
+O teste mede a montagem e a serialização de quatro volumes simulados. O Electron recebe o JSON que seria produzido pelo PowerShell. O Rust recebe dados em bytes e calcula os valores exibidos. A mediana considera 21 séries de 1.000 listas após quatro séries de aquecimento. A medição exclui acesso ao Windows, tempo dos utilitários, IPC e renderização.

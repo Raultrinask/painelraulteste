@@ -104,12 +104,13 @@ const TWEAK_ICONS = {
   disable_cross_device_sync: Radio,
 };
 
-export default function OptimizationHub({ nativePreview = false, onServices, canBatch = true } = {}) {
+export default function OptimizationHub({ nativePreview = false, onServices, onDisks, canBatch = true } = {}) {
   const pageActive = usePageActive();
   const location = useLocation();
   const route = useNavigate();
   const navigate = path => {
     if (!nativePreview) return route(path);
+    if (path === "/discos" && onDisks) return onDisks();
     if (path === "/servicos" && onServices) return onServices();
     pushToast({ type: "info", title: "Módulo disponível no Electron", message: "Abra o painel Electron para acessar esta seção durante a migração." });
   };

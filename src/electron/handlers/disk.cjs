@@ -5,6 +5,15 @@ const { runPersistentPs } = require("./_psWorker.cjs");
 
 const execFilePromise = util.promisify(execFile);
 
+function parseDiskList(raw) {
+  const parsed = JSON.parse(raw);
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  return list.map(item => ({
+    ...item,
+    defaultRoute: String(item.DeviceID || "").toUpperCase().startsWith("C:"),
+  }));
+}
+
 function registerDiskHandlers(ipcMain) {
   let cachedDiskList = null;
   let lastDiskQuery = 0;
@@ -39,12 +48,7 @@ function registerDiskHandlers(ipcMain) {
         if (result && result.ok && result.stdout) {
           const raw = String(result.stdout).trim();
           if (raw) {
-            const parsed = JSON.parse(raw);
-            const list = Array.isArray(parsed) ? parsed : [parsed];
-            cachedDiskList = list.map((item) => ({
-              ...item,
-              defaultRoute: String(item.DeviceID || "").toUpperCase().startsWith("C:"),
-            }));
+            cachedDiskList = parseDiskList(raw);
             lastDiskQuery = Date.now();
             return cachedDiskList;
           }
@@ -94,4 +98,4 @@ function registerDiskHandlers(ipcMain) {
   ipcMain.handle("disk:setReservedStorage", (_event, args) => reserve.change(args?.enable));
 }
 
-module.exports = { registerDiskHandlers };
+module.exports = { registerDiskHandlers, parseDiskList };

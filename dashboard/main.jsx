@@ -1,3 +1,4 @@
+import DiskManagement from "../src/pages/DiskManagement.jsx";
 import ServicesPage from "../src/pages/ServicesPage.jsx";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -131,6 +132,8 @@ function App() {
 
 function Panel({ account, logout }) {
   const [tab, setTab] = useState("Dashboard");
+  const [disksOpened, openDisks] = useState(false);
+  function showDisks() { openDisks(true); setTab("Discos e SSD"); }
   const [servicesOpened, openServices] = useState(false);
   function showServices() { openServices(true); setTab("Serviços"); }
   const [opened, setOpened] = useState(false);
@@ -139,9 +142,10 @@ function Panel({ account, logout }) {
     <MemoryRouter>
       <div className="flex flex-col h-full text-white">
         <nav className="flex flex-wrap gap-2 px-6 pt-3" aria-label="Seções">
-          {["Dashboard", "Otimizações", "Limpeza", "Memória RAM", "Serviços"].map(name =>
+          {["Dashboard", "Otimizações", "Limpeza", "Memória RAM", "Serviços", "Discos e SSD"].map(name =>
             <button key={name} className={tab === name ? "btn-primary" : "btn-ghost"}
               aria-pressed={tab === name} onClick={() => {
+                if (name === "Discos e SSD") openDisks(true);
                 if (name === "Serviços") openServices(true);
                 if (name === "Limpeza") setVisited(true);
                 if (name === "Otimizações") setOpened(true);
@@ -156,8 +160,11 @@ function Panel({ account, logout }) {
           <div hidden={tab !== "Dashboard"} className="h-full"><Dashboard active={tab === "Dashboard"} /></div>
           {opened && <div hidden={tab !== "Otimizações"} className="h-full overflow-auto p-6">
             <PageActiveContext.Provider value={tab === "Otimizações"}>
-              <OptimizationHub onServices={showServices} nativePreview canBatch={account.vip === true} />
+              <OptimizationHub onDisks={showDisks} onServices={showServices} nativePreview canBatch={account.vip === true} />
             </PageActiveContext.Provider>
+          </div>}
+          {disksOpened && <div hidden={tab !== "Discos e SSD"} className="h-full overflow-auto p-6">
+            <DiskManagement canOptimize={account.vip === true} />
           </div>}
           {servicesOpened && <div hidden={tab !== "Serviços"} className="h-full overflow-auto p-6">
             <PageActiveContext.Provider value={tab === "Serviços"}>

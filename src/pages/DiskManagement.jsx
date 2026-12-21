@@ -26,7 +26,7 @@ function StatusBadge({ status }) {
   );
 }
 
-export default function DiskManagement() {
+export default function DiskManagement({ canOptimize = true } = {}) {
   const cachedDisks = peekPanelRead("disk:list");
   const initialDisks = Array.isArray(cachedDisks) ? cachedDisks : cachedDisks?.drives || cachedDisks?.data || [];
   const [drives, setDrives] = useState(initialDisks);
@@ -71,7 +71,7 @@ export default function DiskManagement() {
     try {
       const targetState = !Boolean(reservedStorage.enabled);
       const res = await window.api.invoke("disk:setReservedStorage", { enable: targetState });
-      dropRead("disk:reservedStorageStatus", "optimization:hardwareStatus");
+      dropRead("disk:reservedStorageStatus", "optimization:hardwareStatus", "disk:list");
       if (!res?.ok || res.enabled !== targetState) throw new Error(res?.error || "O Windows não confirmou a mudança.");
       syncReserve(res);
       if (isMountedRef.current) setMessage({ type: "success", text: res.message });
@@ -116,12 +116,16 @@ export default function DiskManagement() {
       if (!isMountedRef.current) return;
       const list = Array.isArray(resp) ? resp : resp?.drives || resp?.data || [];
       setDrives(list);
-      if (list.length > 0) {
-        const preferred = list.find((d) => d.defaultRoute) || list[0];
-        setSelectedDisk(preferred.DeviceID);
+      setSelectedDisk(previous => {
+        if (previous) return list.some(d => d.DeviceID === previous) ? previous : null;
+        return (list.find(d => d.defaultRoute) || list[0])?.DeviceID ?? null;
+      });
+    } catch (e) {
+      if (isMountedRef.current) {
+        setDrives([]);
+        setSelectedDisk(null);
+        setMessage({ type: "error", text: e.message || "Falha ao consultar unidades." });
       }
-    } catch (_) {
-      if (isMountedRef.current) setDrives([]);
     } finally {
       if (isMountedRef.current) setLoadingDrives(false);
     }
@@ -148,7 +152,10 @@ export default function DiskManagement() {
     try {
       let action;
       let payload = null;
-      const targetDrive = selectedDisk ? selectedDisk.slice(0, 2).toUpperCase() : "C:";
+      const targetDrive = selectedDisk;
+      if (id !== "sata" && !drives.some(d => d.DeviceID === targetDrive)) {
+        throw new Error("Selecione uma unidade disponível.");
+      }
 
       if (id === "sata") {
         action = "run-sata-optimization";
@@ -162,10 +169,15 @@ export default function DiskManagement() {
         throw new Error("Ação de disco desconhecida.");
       }
 
-      const result = await window.api.invoke(action, payload);
-      dropRead("optimization:hardwareStatus", "disk:list", "disk:reservedStorageStatus");
-      await refreshStatuses();
-      if (!result?.ok) throw new Error(result?.error || "A operação falhou.");
+      let result;
+      try {
+        result = await window.api.invoke(action, payload);
+      } finally {
+        // O NTFS pode ter mudado mesmo quando o TRIM de outro volume falha.
+        dropRead("optimization:hardwareStatus", "disk:list", "disk:reservedStorageStatus");
+        await Promise.all([refreshStatuses(), loadDrives(true)]);
+      }
+      if (!result?.ok) throw new Error(result?.error || result?.message || "A operação falhou.");
       setMessage({ type: "success", text: result.message || `${result.tool || "Otimização"} executada com sucesso!` });
     } catch (e) {
       setMessage({ type: "error", text: e?.message || "Erro ao aplicar otimização." });
@@ -194,7 +206,7 @@ export default function DiskManagement() {
         <button 
           className="btn btn-ghost text-xs flex items-center gap-2" 
           onClick={() => { loadDrives(true); refreshStatuses(); }}
-          disabled={loadingDrives}
+          disabled={loadingDrives || Boolean(hardwareRunning) || reservedStorage.loading || checkingStatuses}
         >
           <RefreshCw size={14} className={loadingDrives ? "animate-spin" : ""} />
           Atualizar Discos
@@ -227,7 +239,7 @@ export default function DiskManagement() {
               return (
                 <div
                   key={d.DeviceID || idx}
-                  onClick={() => setSelectedDisk(d.DeviceID)}
+                  onClick={() => !hardwareRunning && setSelectedDisk(d.DeviceID)}
                   className={`p-4 rounded-xl border cursor-pointer transition-all animate-fade-in ${
                     selectedDisk === d.DeviceID ? "border-blue-500/50 bg-blue-500/10" : "border-ink-800 bg-ink-900/40 hover:border-ink-700"
                   }`}
@@ -288,16 +300,16 @@ export default function DiskManagement() {
                     SATA / NTFS / TRIM
                   </h3>
                   <p className="text-xs text-steel-400 leading-relaxed break-words">
-                    Otimiza a comunicação do disco, ativa o comando TRIM para SSDs e ajusta a alocação de clusters NTFS.
+                    Desativa a atualização do último acesso no NTFS e executa TRIM em todos os SSDs compatíveis, independentemente da unidade selecionada.
                   </p>
                 </div>
                 <button 
                   className="btn btn-primary w-full text-xs py-2 mt-auto flex items-center justify-center gap-1.5"
-                  disabled={isAdmin === false || Boolean(hardwareRunning)}
+                  disabled={!canOptimize || isAdmin !== true || checkingStatuses || reservedStorage.loading || Boolean(hardwareRunning)}
                   onClick={() => runOptimization("sata")}
                 >
                   {hardwareRunning === "sata" && <RefreshCw size={13} className="animate-spin" />}
-                  <span>{hardwareRunning === "sata" ? "Otimizando..." : "Aplicar Otimização"}</span>
+                  <span>{hardwareRunning === "sata" ? "Otimizando..." : canOptimize ? "Aplicar Otimização" : "Otimização avançada · VIP"}</span>
                 </button>
               </div>
 
@@ -319,7 +331,7 @@ export default function DiskManagement() {
                 </div>
                 <button 
                   className="btn btn-primary w-full text-xs py-2 mt-auto flex items-center justify-center gap-1.5"
-                  disabled={isAdmin === false || Boolean(hardwareRunning)}
+                  disabled={!selectedDisk || loadingDrives || checkingStatuses || isAdmin !== true || reservedStorage.loading || Boolean(hardwareRunning)}
                   onClick={() => runOptimization("defrag")}
                 >
                   {hardwareRunning === "defrag" && <RefreshCw size={13} className="animate-spin" />}
@@ -340,16 +352,16 @@ export default function DiskManagement() {
                     CHKDSK — Verificação
                   </h3>
                   <p className="text-xs text-steel-400 leading-relaxed break-words">
-                    Verifica integridade do sistema de arquivos e setores do disco. Corrige falhas que causam travamentos e BSODs.
+                    Verifica a integridade do sistema de arquivos NTFS com a unidade em uso.
                   </p>
                 </div>
                 <button 
                   className="btn btn-primary w-full text-xs py-2 mt-auto flex items-center justify-center gap-1.5"
-                  disabled={isAdmin === false || Boolean(hardwareRunning)}
+                  disabled={!selectedDisk || loadingDrives || checkingStatuses || isAdmin !== true || reservedStorage.loading || Boolean(hardwareRunning)}
                   onClick={() => runOptimization("chkdsk")}
                 >
                   {hardwareRunning === "chkdsk" && <RefreshCw size={13} className="animate-spin" />}
-                  <span>{hardwareRunning === "chkdsk" ? "Agendando..." : `Executar CHKDSK (${selectedDisk || "C:"})`}</span>
+                  <span>{hardwareRunning === "chkdsk" ? "Verificando..." : `Executar CHKDSK (${selectedDisk || "selecione a unidade"})`}</span>
                 </button>
               </div>
 
@@ -379,7 +391,7 @@ export default function DiskManagement() {
                 </div>
                 <button 
                   className={`btn w-full text-xs py-2 mt-auto flex items-center justify-center gap-1.5 ${reservedStorage.enabled !== false ? "btn-primary" : "btn-ghost border border-ink-700"}`}
-                  disabled={isAdmin === false || reservedStorage.loading || checkingStatuses || Boolean(hardwareRunning)}
+                  disabled={isAdmin !== true || reservedStorage.loading || checkingStatuses || Boolean(hardwareRunning)}
                   onClick={toggleReservedStorage}
                 >
                   {reservedStorage.loading && <RefreshCw size={13} className="animate-spin" />}

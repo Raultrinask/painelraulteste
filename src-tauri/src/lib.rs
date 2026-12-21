@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod cleanup;
 pub mod dashboard;
+pub mod disk;
 pub mod memory;
 pub mod network;
 pub mod optimization;

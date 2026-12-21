@@ -22,7 +22,9 @@ export const memoryApi = {
         const { totalMem } = await invoke("system_info");
         return { totalRamGB: Math.round(totalMem / 2 ** 30) };
       }
-      if (channel === "optimization:hardwareStatus") return {};
+      if (channel.startsWith("disk:") || ["optimization:hardwareStatus", "system:repair", "run-sata-optimization"].includes(channel)) {
+        return await invoke("disk_request", { channel, payload });
+      }
       if (/^(opt|power_manager|gpu):/.test(channel)) {
         return await invoke("optimization_request", { channel, payload });
       }
