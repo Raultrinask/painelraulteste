@@ -15,6 +15,9 @@ export const memoryApi = {
       return { report };
     }
     try {
+      if (channel === "services:list" || channel === "services:set") {
+        return await invoke("services_request", { channel, payload });
+      }
       if (channel === "hardware:info") {
         const { totalMem } = await invoke("system_info");
         return { totalRamGB: Math.round(totalMem / 2 ** 30) };

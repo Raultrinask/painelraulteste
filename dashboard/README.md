@@ -204,7 +204,7 @@ Antes da distribuição, valide em Windows com o portal de homologação o login
 
 ## Otimizações do Windows no Tauri
 
-Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Os seis ajustes especializados usam Rust sem iniciar processos externos. Nagle usa o Registro por interface, USB usa os índices AC e DC do plano, HPET usa o provedor WMI do BCD e as cinco tarefas permitidas usam o Agendador via COM. A moderação de interrupções e a Ethernet econômica usam as propriedades do driver no Registro e reiniciam a placa via WMI. A conexão pode cair temporariamente. Serviços, Discos e Benchmark FPS continuam em telas do Electron.
+Abra **Otimizações** para consultar os 33 ajustes do hub React e o cartão de energia. O backend Rust lê e altera 45 valores do Registro em 27 ajustes. A preferência de GPU por aplicativo e os planos de energia usam APIs do Windows. Os seis ajustes especializados usam Rust sem iniciar processos externos. Nagle usa o Registro por interface, USB usa os índices AC e DC do plano, HPET usa o provedor WMI do BCD e as cinco tarefas permitidas usam o Agendador via COM. A moderação de interrupções e a Ethernet econômica usam as propriedades do driver no Registro e reiniciam a placa via WMI. A conexão pode cair temporariamente. Discos e Benchmark FPS continuam em telas do Electron.
 
 Antes de alternar entre versões, reverta os ajustes que deseja desfazer no aplicativo de origem. O Tauri mantém cópias próprias em `optimization` no diretório local de dados do aplicativo. Restaurar padrões sem cópia pode substituir personalizações. A remoção da configuração de HPET é manual e não oferece reversão automática. O lote exige VIP e só inclui os seis ajustes permitidos por `batchTweaks.json`.
 
@@ -241,3 +241,24 @@ ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/special-b
 ```
 
 Os dois testes usam os mesmos dados e medem a mediana de 21 séries de 500 conjuntos após quatro séries de aquecimento. O HPET não gera cópia. O teste inclui metadados, leitura em cache, interpretação do JSON e validação. Ele não mede chamadas aos provedores do Windows nem a duração de uma otimização.
+
+## Serviços do Windows
+
+Abra **Serviços** para consultar os 18 itens do catálogo compartilhado com o Electron. Use **Escanear serviços** para atualizar a leitura. O painel distingue serviços ausentes de consultas sem permissão. Para alterar a inicialização, execute o painel como administrador. A aplicação das recomendações em lote também exige VIP no Tauri.
+
+A versão Rust usa o Gerenciador de Controle de Serviços do Windows. Antes de alterar um serviço, registra seu modo e estado em um arquivo JSON na subpasta `services` dos dados locais do aplicativo. O mesmo arquivo registra a confirmação da alteração. Para desfazer o modo de inicialização, selecione o valor anterior na tela. Essas cópias ficam separadas do histórico do Electron.
+
+O modo manual mantém o estado de execução. O modo automático solicita iniciar um serviço parado e o modo desativado solicita parar um serviço ativo sem forçar a parada de dependências. A confirmação do modo de inicialização e o resultado da solicitação de execução aparecem no log. Após uma transição, atualize a consulta para conferir o estado final.
+
+### Comparação local
+
+Em Bash, após instalar as dependências, execute na raiz do projeto.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --release --no-default-features --locked bench_services -- --ignored --nocapture
+ELECTRON_RUN_AS_NODE=1 ./node_modules/electron/dist/electron dashboard/services-bench.cjs
+```
+
+Os testes montam as linhas dos 18 serviços em modo manual e parados, com e sem conversão para JSON. O Electron indexa a lista simulada por nome. O Rust recebe o estado na consulta de cada item do catálogo. A mediana usa 21 séries de 1.000 listas após quatro séries de aquecimento. A comparação exclui consultas ao Windows, execução de PowerShell, IPC e renderização.
+
+Em uma VM Windows de teste, confira a lista sem elevação. Com um instantâneo da VM e privilégios administrativos, altere um serviço dispensável, compare seu modo com o console de Serviços do Windows e restaure o modo original. Verifique também a cópia local antes de testar o lote em uma VM descartável.

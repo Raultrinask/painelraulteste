@@ -4,6 +4,7 @@ pub mod dashboard;
 pub mod memory;
 pub mod network;
 pub mod optimization;
+pub mod services;
 use serde::Serialize;
 use std::{
     net::{SocketAddr, TcpStream},

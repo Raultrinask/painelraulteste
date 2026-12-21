@@ -7,26 +7,7 @@ const execFileAsync = util.promisify(execFile);
 
 const VALID_STATES = new Set(["disabled", "manual", "automatic"]);
 
-const SERVICES = [
-  { id: "DiagTrack",         name: "DiagTrack (Telemetry)",         recommendation: "manual",   description: "Telemetria da Microsoft. Pode ser desativado." },
-  { id: "dmwappushservice",  name: "dmwappushservice (WAP Push)",   recommendation: "manual",   description: "Serviço de mensagens WAP. Geralmente inútil." },
-  { id: "MapsBroker",        name: "MapsBroker",                    recommendation: "manual",   description: "Baixa mapas offline. Inútil se você não usa." },
-  { id: "lfsvc",             name: "Geolocation Service",           recommendation: "manual",   description: "Serviço de geolocalização do Windows." },
-  { id: "RetailDemo",        name: "RetailDemo Service",            recommendation: "disabled", description: "Modo de demonstração de loja. Desativável." },
-  { id: "TrkWks",            name: "Distributed Link Tracking",     recommendation: "manual",   description: "Rastreamento de links em rede. Raramente útil em PC doméstico." },
-  { id: "WerSvc",            name: "Windows Error Reporting",       recommendation: "manual",   description: "Envio de relatórios de erro para Microsoft." },
-  { id: "WSearch",           name: "Windows Search",                recommendation: "manual",   description: "Indexação de busca no Windows." },
-  { id: "SysMain",           name: "SysMain (Superfetch)",          recommendation: "manual",   description: "Pré-carregamento em RAM. Em SSDs é desnecessário." },
-  { id: "Fax",               name: "Fax",                           recommendation: "disabled", description: "Serviço de fax. Raramente usado em computadores modernos." },
-  { id: "PrintNotify",       name: "PrintNotify",                   recommendation: "manual",   description: "Notificações de impressora." },
-  { id: "RemoteRegistry",    name: "RemoteRegistry",                recommendation: "disabled", description: "Acesso remoto ao registro. Risco de segurança." },
-  { id: "TabletInputService",name: "Touch Keyboard Service",        recommendation: "manual",   description: "Teclado virtual. Pode ser desativado se não usa touch." },
-  { id: "XblAuthManager",    name: "Xbox Live Auth Manager",        recommendation: "manual",   description: "Autenticação Xbox Live. Manter em Manual evita quebrar Xbox Game Pass PC e jogos da Microsoft Store." },
-  { id: "XblGameSave",       name: "Xbox Live Game Save",           recommendation: "manual",   description: "Save na nuvem do Xbox. Manter em Manual preserva sincronização de saves no Game Pass." },
-  { id: "XboxGipSvc",        name: "Xbox Accessory Management",     recommendation: "manual",   description: "Gerenciamento de controles/headsets Xbox. Não desativar se usar controle Xbox." },
-  { id: "XboxNetApiSvc",     name: "Xbox Live Networking",          recommendation: "manual",   description: "Serviço de rede Xbox Live. Manter em Manual preserva multiplayer de jogos Xbox/Forza/Minecraft." },
-  { id: "WMPNetworkSvc",     name: "Windows Media Player Network",  recommendation: "disabled", description: "Streaming de mídia via WMP. Raramente usado." }
-];
+const SERVICES = require("./services.json");
 
 async function queryServicesRealtime() {
   const idsList = SERVICES.map((s) => `'${s.id}'`).join(",");
@@ -47,6 +28,10 @@ async function queryServicesRealtime() {
 
   const raw = String(stdout || "").trim();
   const rows = raw ? JSON.parse(raw) : [];
+  return serviceRows(rows);
+}
+
+function serviceRows(rows) {
   const byId = new Map((Array.isArray(rows) ? rows : [rows]).map((item) => [String(item.Name).toLowerCase(), item]));
 
   return SERVICES.map((service) => {
@@ -183,4 +168,4 @@ function registerServicesHandlers(ipcMain, getWin) {
   });
 }
 
-module.exports = { registerServicesHandlers, SERVICES, getServices: queryServicesRealtime };
+module.exports = { registerServicesHandlers, SERVICES, serviceRows, getServices: queryServicesRealtime };

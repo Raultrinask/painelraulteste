@@ -68,7 +68,7 @@ function CycleButton({ id, state, disabled, isInstalled, onSetState }) {
   );
 }
 
-export default function ServicesPage() {
+export default function ServicesPage({ canBatch = true } = {}) {
   const pageActive = usePageActive();
   const cachedServices = peekPanelRead("services:list");
   const [services, setServices] = useState(() => (Array.isArray(cachedServices?.services) ? cachedServices.services : []));
@@ -185,19 +185,20 @@ export default function ServicesPage() {
       setLog((l) => `${l} | erro inesperado: ${msg}`);
       setError(`Falha ao alterar serviço ${id}: ${msg}`);
     } finally {
+      await scanServices(true, true);
       setBusy(null);
     }
   }
 
   // Aplicação em lote das recomendações
   async function applyAllRecommended() {
-    if (!window.api || services.length === 0) return;
+    if (!canBatch || !window.api || services.length === 0) return;
     setBusy("bulk");
     const startTime = new Date().toLocaleTimeString();
     setLog((l) => `${l}${l ? "\n" : ""}\n=== [${startTime}] Aplicando recomendações de serviços ===`);
 
     const pendingServices = services.filter((s) => {
-      if (!s.isInstalled || s.startupType === "not_installed") return false;
+      if (!s.isInstalled || s.startupType === "unknown" || s.startupType === "not_installed") return false;
       const current = s._state || s.startupType;
       return s.recommendation && current !== s.recommendation;
     });
@@ -218,10 +219,10 @@ export default function ServicesPage() {
 
       try {
         dropRead("services:list");
-        const r = await window.api.invoke("services:set", { id: s.id, state: s.recommendation });
+        const r = await window.api.invoke("services:set", { id: s.id, state: s.recommendation, batch: true });
         if (r.ok) {
           appliedCount++;
-          setLog((l) => `${l} [OK]`);
+          setLog((l) => `${l} [OK] ${r.message || ""}`);
           setServices((prev) =>
             prev.map((item) =>
               item.id.toLowerCase() === s.id.toLowerCase()
@@ -265,7 +266,7 @@ export default function ServicesPage() {
       return s._state === s.recommendation;
     }).length;
 
-    const pending = total - optimized;
+    const pending = services.filter(s => s.isInstalled && s._state !== "unknown" && s._state !== s.recommendation).length;
 
     return { total, disabled, manual, automatic, notInstalled, running, optimized, pending };
   }, [services]);
@@ -276,7 +277,7 @@ export default function ServicesPage() {
 
     // Filtro por categoria/estado
     if (activeFilter === "PENDENTES") {
-      list = list.filter((s) => s.isInstalled && s._state !== s.recommendation);
+      list = list.filter((s) => s.isInstalled && s._state !== "unknown" && s._state !== s.recommendation);
     } else if (activeFilter === "DESATIVADOS") {
       list = list.filter((s) => s._state === "disabled");
     } else if (activeFilter === "MANUAIS") {
@@ -460,7 +461,7 @@ export default function ServicesPage() {
           <div className="shrink-0 w-full sm:w-auto">
             <button
               type="button"
-              disabled={busy !== null || loading || isScanning || stats.pending === 0}
+              disabled={!canBatch || isAdmin !== true || busy !== null || loading || isScanning || stats.pending === 0}
               onClick={applyAllRecommended}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -476,7 +477,7 @@ export default function ServicesPage() {
               ) : (
                 <>
                   <Check size={16} />
-                  <span>Aplicar Todos Recomendados ({stats.pending})</span>
+                  <span>{canBatch ? `Aplicar Todos Recomendados (${stats.pending})` : "Aplicar em lote · VIP"}</span>
                 </>
               )}
             </button>
@@ -639,7 +640,7 @@ export default function ServicesPage() {
                     <CycleButton
                       id={s.id}
                       state={cur}
-                      disabled={busy !== null || isScanning}
+                      disabled={isAdmin !== true || cur === "unknown" || busy !== null || isScanning}
                       isInstalled={s.isInstalled}
                       onSetState={setState}
                     />
