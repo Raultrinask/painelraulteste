@@ -16,7 +16,15 @@ const crypto = require("crypto");
 const os = require("os");
 const path = require("path");
 const fs = require("fs");
-const { shell, safeStorage, app: electronAppRef } = process.versions.electron ? require("electron") : {};
+// In Electron the real storage API is required. Plain Node may load a test double
+// or run before npm ci, when the native Electron package is unavailable.
+let electron = {};
+try {
+  electron = require("electron");
+} catch (err) {
+  if (process.versions.electron) throw err;
+}
+const { shell, safeStorage, app: electronAppRef } = electron;
 
 const { API_URL: PORTAL_URL_API, SITE_URL: PORTAL_URL_SITE } = require("./_serverUrl.cjs");
 const FETCH_TIMEOUT_MS = 8000;
