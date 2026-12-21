@@ -1,0 +1,65 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const { registerPanelUpdateHandlers, pickInstaller, compareVersions } = require("../src/electron/handlers/panelUpdate.cjs");
+const url = "https://github.com/Raultrinask/painelraulteste/releases/download/v7.6.7/Painel-Otimizador-Setup-7.6.7.exe";
+
+test("updater rejects absent or invalid digest, size, and external URLs", () => {
+  const valid = { name: "Painel-Otimizador-Setup-7.6.7.exe", browser_download_url: url, size: 1024, digest: "sha256:" + "a".repeat(64) };
+  const release = (asset) => ({ assets: [asset] });
+  assert.equal(pickInstaller(release({ ...valid, digest: undefined })), null);
+  assert.equal(pickInstaller(release({ ...valid, digest: "sha256:deadbeef" })), null);
+  assert.equal(pickInstaller(release({ ...valid, browser_download_url: "https://evil.example/Setup.exe" })), null);
+  assert.equal(pickInstaller(release({ ...valid, size: 0 })), null);
+  assert.equal(pickInstaller(release({ ...valid, size: 2 ** 40 })), null);
+  assert.equal(pickInstaller(release(valid)).sha256, "a".repeat(64));
+  assert.equal(compareVersions("7.6.7", "7.6.6"), 1);
+});
+
+test("download rejects concurrent requests and blocks a modified installer", async () => {
+  const content = Buffer.from("not-a-real-executable-for-safety-test");
+  const digest = crypto.createHash("sha256").update(content).digest("hex");
+  const asset = { name: "Painel-Otimizador-Setup-7.6.7.exe", browser_download_url: url, size: content.length, digest: "sha256:" + digest };
+  const release = { tag_name: "v7.6.7", draft: false, prerelease: false, assets: [asset] };
+  const originalFetch = globalThis.fetch;
+  const originalMkdtemp = fs.mkdtempSync;
+  let directory;
+  let downloadCalls = 0;
+  let quitCalls = 0;
+  globalThis.fetch = async (input) => {
+    if (String(input).startsWith("https://api.github.com/")) {
+      return { ok: true, status: 200, json: async () => [release] };
+    }
+    downloadCalls++;
+    return { ok: true, status: 200, body: new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(content)); controller.close(); },
+    }) };
+  };
+  fs.mkdtempSync = (...args) => { directory = originalMkdtemp(...args); return directory; };
+  try {
+    const handlers = new Map();
+    registerPanelUpdateHandlers({ handle: (name, fn) => handlers.set(name, fn) }, { getVersion: () => "7.6.6", quit: () => { quitCalls++; } }, () => null);
+    const first = handlers.get("panel-update:download")();
+    const concurrent = await handlers.get("panel-update:download")();
+    assert.equal(concurrent.ok, false, "concurrent downloads must be rejected");
+    const downloaded = await first;
+    assert.equal(downloaded.ok, true, JSON.stringify(downloaded));
+    assert.equal(downloaded.verified, true);
+    assert.equal(downloadCalls, 1);
+    const file = path.join(directory, asset.name);
+    assert.equal(fs.readFileSync(file).toString(), content.toString());
+    fs.writeFileSync(file, "modified-by-other-local-process");
+    const rejected = await handlers.get("panel-update:install")();
+    assert.equal(rejected.ok, false, "tampered installer must not launch");
+    assert.match(rejected.error, /Integridade|comprometida/i);
+    assert.equal(quitCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.mkdtempSync = originalMkdtemp;
+    if (directory) fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
