@@ -27,6 +27,9 @@ jobs:
       - name: Static validation
         if: ${{ !cancelled() }}
         run: npm run check
+      - name: Install locked dependencies for complete regression
+        if: ${{ !cancelled() }}
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Full regression suite
         if: ${{ !cancelled() }}
         run: npm test

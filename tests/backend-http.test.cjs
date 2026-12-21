@@ -715,7 +715,11 @@ test("Limite de corpo de autenticação rejeita HTTP com e sem Content-Length", 
     });
     req.on("error", reject);
     req.setTimeout(5000, () => req.destroy(new Error("timeout")));
-    req.end(body);
+    // For an oversized declared Content-Length, require rejection before uploading
+    // any body. This avoids a TCP reset racing the response on Windows.
+    // Chunked requests still send actual bytes and exercise the streaming limit.
+    if (chunked) req.end(body);
+    else req.end();
   });
   for (const chunked of [false, true]) {
     assert.equal(await request(chunked, "/api/auth/device-code", 17 * 1024), 413);
