@@ -3,7 +3,8 @@ const assert=require("node:assert/strict");
 const os=require("node:os"),path=require("node:path"),fs=require("node:fs/promises");
 const {createDiscovery,resolveInstall}=require("../src/electron/handlers/gameDiscovery.cjs");
 async function fixture(t){
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),"discovery-"));
+  // Canonicalize only the trusted test fixture root (Windows TEMP may use 8.3 aliases).
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"discovery-")));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const drives=["diskA","diskB"].map(d=>path.join(root,d));
   const add=async(...parts)=>{
@@ -47,4 +48,15 @@ test("busca profunda cancelável, seleção manual e Java compartilhado",async t
   const row=manual.installations.find(i=>i.source==="Manual");
   assert.ok(row.gameId.startsWith("custom-"));
   assert.equal(resolveInstall(row.gameId,row.installId),null);
+});
+
+test("busca rejeita executável através de junction ou symlink",async t=>{
+  const {drives:[a,b],options,add}=await fixture(t);
+  await add(b,"Riot Games","VALORANT","live","VALORANT-Win64-Shipping.exe");
+  await fs.mkdir(a,{recursive:true});
+  await fs.symlink(path.join(b,"Riot Games"),path.join(a,"Riot Games"),process.platform==="win32"?"junction":"dir");
+  const service=createDiscovery({...options,inventory:async()=>({drives:[a],hints:[]})});
+  const result=await service.run(null,{deep:true});
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.installations,[]);
 });

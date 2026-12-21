@@ -31,7 +31,8 @@ test("todos os jogos dispõem de três presets locais ou guiados",()=>{
 });
 for(const id of ["cs2","valorant","rocketleague","minecraft"]){
   test(id+" mantém arquivo e primeiro backup, detecta conflitos e jogo aberto",async t=>{
-    const dir=await fs.mkdtemp(path.join(os.tmpdir(),"graphics-"));
+    // Keep the test's trusted root canonical without relaxing the production path checks.
+    const dir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"graphics-")));
     t.after(()=>fs.rm(dir,{recursive:true,force:true}));
     const file=path.join(dir,"game.txt"),def=definitions[id];
     const source=specimen(def);
@@ -60,4 +61,19 @@ for(const id of ["cs2","valorant","rocketleague","minecraft"]){
 test("avisos de Game Bar somente para Ryzen de dois CCDs identificados",()=>{
   for(const cpu of ["","Intel i7","AMD Ryzen 7 5700X3D","AMD Ryzen 7 7800X3D","AMD Ryzen 9 9950X"])assert.equal(processorProfile(cpu).gameBarWarning,null);
   for(const sku of [7900,7950,9900,9950])assert.ok(processorProfile("AMD Ryzen 9 "+sku+"X3D").gameBarWarning);
+});
+
+test("editor rejects configuration through a junction or symlink",async t=>{
+  const dir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"graphics-link-")));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const target=path.join(dir,"target");
+  await fs.mkdir(target);
+  const def=definitions.cs2;
+  const file=path.join(target,"game.txt"),source=specimen(def);
+  await fs.writeFile(file,source);
+  const link=path.join(dir,"alias");
+  await fs.symlink(target,link,process.platform==="win32"?"junction":"dir");
+  const cfg=editor({dir,file:path.join(link,"game.txt"),id:"cs2",def,running:async()=>false});
+  await assert.rejects(cfg.inspect(),/Formato não reconhecido/);
+  assert.equal(await fs.readFile(file,"utf8"),source);
 });

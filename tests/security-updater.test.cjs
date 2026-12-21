@@ -63,3 +63,30 @@ test("download rejects concurrent requests and blocks a modified installer", asy
     if (directory) fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("newer release without a digest is reported as blocked, not up to date", async () => {
+  const originalFetch = globalThis.fetch;
+  const asset = { name: "Painel-Otimizador-Setup-7.6.7.exe", browser_download_url: url, size: 1024 };
+  let downloads = 0;
+  globalThis.fetch = async input => {
+    if (!String(input).startsWith("https://api.github.com/")) {
+      downloads++;
+      throw new Error("blocked release must not download");
+    }
+    return { ok: true, status: 200, json: async () => [{ tag_name: "v7.6.7", assets: [asset] }] };
+  };
+  try {
+    const handlers = new Map();
+    registerPanelUpdateHandlers({ handle: (name, fn) => handlers.set(name, fn) }, { getVersion: () => "7.6.6" }, () => null);
+    const check = await handlers.get("panel-update:check")();
+    assert.equal(check.ok, true);
+    assert.equal(check.updateAvailable, false);
+    assert.equal(check.updateBlocked, true);
+    const result = await handlers.get("panel-update:download")();
+    assert.equal(result.ok, false);
+    assert.match(result.error, /SHA-256/);
+    assert.equal(downloads, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

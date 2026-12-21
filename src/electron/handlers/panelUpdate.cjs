@@ -137,7 +137,7 @@ async function downloadLatest(app, getWin) {
     return { ok: false, error: "Você já está na versão mais recente." };
   }
   const installer = pickInstaller(latest);
-  if (!installer) return { ok: false, error: "Esta versão não tem instalador .exe publicado." };
+  if (!installer) return { ok: false, error: "Esta versão não possui um instalador com SHA-256 válido publicado." };
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-otimizacao-update-"));
   const safeName = installer.name.replace(/[^A-Za-z0-9._-]/g, "_");
@@ -216,6 +216,7 @@ function registerPanelUpdateHandlers(ipcMain, app, getWin) {
         current,
         latest,
         updateAvailable: Boolean(latest && compareVersions(latest.version, current) > 0 && latest.installer),
+        updateBlocked: Boolean(latest && compareVersions(latest.version, current) > 0 && !latest.installer),
         currentNotes: currentRelease ? String(currentRelease.body || "").slice(0, 20000) : null,
         history: releases.slice(0, 6).map(summarize),
         downloaded: Boolean(state.file && state.version === latest?.version && fs.existsSync(state.file)),
