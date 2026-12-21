@@ -170,10 +170,17 @@ function calculateBufferSha256(buffer) {
 }
 
 async function runPowerShellJson(script, env, runner = execFileAsync) {
+  const executable = getPowerShellPath();
+  if (!path.isAbsolute(executable)) {
+    throw new Error("Não foi possível localizar o Windows PowerShell do sistema.");
+  }
+  // Do not inherit PowerShell 7 or user-writable module search paths.
   const { stdout } = await runner(
-    getPowerShellPath(),
+    executable,
     ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-    { windowsHide: true, timeout: 30_000, env: { ...process.env, ...env } }
+    { windowsHide: true, timeout: 30_000, env: {
+      ...process.env, ...env, PSModulePath: path.join(path.dirname(executable), "Modules"),
+    } }
   );
   const lastLine = String(stdout || "").trim().split(/\r?\n/).filter(Boolean).at(-1);
   if (!lastLine) throw new Error("O Windows não retornou o resultado criptográfico esperado.");
@@ -281,7 +288,7 @@ async function prepareProtectedWindowsPath(segments, requireNewFrom, context) {
       if (-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
         throw "O caminho protegido contém redirecionamento ou não é um diretório."
       }
-      $actual = Get-Acl -LiteralPath $candidate -ErrorAction Stop
+      $actual = [IO.Directory]::GetAccessControl($candidate, $sections)
       if (-not $actual.AreAccessRulesProtected -or
           $actual.GetSecurityDescriptorSddlForm($sections) -ne $expectedSddl) {
         throw "O proprietário ou a DACL do diretório protegido não é confiável."
