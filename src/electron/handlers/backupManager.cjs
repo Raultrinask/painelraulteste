@@ -378,24 +378,32 @@ async function createFullBackup(options = {}) {
     manifest.restorePoint = await createSystemRestorePoint(`Raul Otimizacao Baseline ${backupId}`);
   }
 
-  manifest.status = "completed";
+  const complete = regResults.some((r) => r.ok) && servResult.count > 0 &&
+    netResult.count > 0 && UUID_REGEX.test(powerResult.guid || "");
+  manifest.status = complete ? "completed" : "incomplete";
   manifest.durationMs = Date.now() - startTime;
 
   const manifestPath = path.join(backupFolder, "manifest.json");
   await fs.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
-  manifest.manifestSha256 = await calculateFileSha256(manifestPath);
 
   const integrity = await verifyBackupIntegrity(backupFolder);
+  const ok = complete && integrity.valid;
+  const error = ok ? undefined : "Backup incompleto ou com falha de integridade. Verifique as permissões e crie outro backup antes de alterar o sistema.";
+  if (!ok && complete) {
+    manifest.status = "incomplete";
+    await fs.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+  }
+  manifest.manifestSha256 = await calculateFileSha256(manifestPath);
 
   await writeAuditLog({
     timestamp: manifest.timestamp,
     type: "BACKUP_CREATE",
     target: backupId,
-    status: integrity.valid ? "1" : "0",
-    message: `Backup ${backupId} criado. Integridade: ${integrity.valid ? "Confirmada (SHA-256)" : "Falha"}`,
+    status: ok ? "1" : "0",
+    message: error || `Backup ${backupId} criado e verificado.`,
   });
 
-  return { ok: true, backupId, folder: backupFolder, manifest, integrity };
+  return { ok, error, backupId, folder: backupFolder, manifest, integrity };
 }
 
 // 7. Verificação de Integridade de um Backup (assíncrona)
@@ -439,7 +447,7 @@ async function verifyBackupIntegrity(backupFolder) {
     }
 
     return {
-      valid: corruptedFiles.length === 0 && verifiedFiles.length > 0,
+      valid: manifest.status !== "incomplete" && corruptedFiles.length === 0 && verifiedFiles.length > 0,
       verifiedCount: verifiedFiles.length,
       corruptedCount: corruptedFiles.length,
       verifiedFiles,
@@ -630,9 +638,38 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
   return { ok: success, message };
 }
 
+// Confira todas as categorias antes do primeiro comando que modifica o Windows.
+// A verificação individual continua em vigor durante a execução.
+async function checkFullRestore(folder) {
+  const integrity = await verifyBackupIntegrity(folder);
+  if (!integrity.valid) throw new Error("Backup incompleto ou com falha de integridade.");
+  const read = async (file) => JSON.parse(await fs.promises.readFile(path.join(folder, file), "utf8"));
+  const manifest = await read("manifest.json");
+  const item = (category) => manifest.items.find((entry) => entry.category === category);
+  if (!Array.isArray(item("registry")?.files) || !item("registry").files.length) {
+    throw new Error("Backup incompleto. Crie um novo backup.");
+  }
+  const power = item("power");
+  if (power?.file !== "power-scheme.json" || !UUID_REGEX.test(power.guid) ||
+      (await read(power.file)).activeGuid !== power.guid) {
+    throw new Error("Plano de energia ausente ou inválido.");
+  }
+  for (const [category, label] of [["services", "serviços"], ["network", "rede"]]) {
+    const file = category + "-snapshot.json";
+    if (item(category)?.file !== file) throw new Error(`Dados de ${label} ausentes.`);
+    const rows = await read(file);
+    if (!Array.isArray(rows) || !rows.length) throw new Error(`Dados de ${label} vazios ou inválidos.`);
+  }
+}
+
 async function restoreFullBackup(backupFolder, options = {}) {
   const rootDir = options.customDir || getDefaultBackupDir();
-  assertInsideBackupRoot(backupFolder, rootDir, false);
+  try {
+    const folder = await assertRealPathInsideRoot(backupFolder, rootDir, false);
+    await checkFullRestore(folder);
+  } catch (err) {
+    return { ok: false, results: [], error: `Restauração não iniciada. ${err.message}` };
+  }
   const categories = ["registry", "services", "power", "network"];
   const results = [];
 
@@ -651,7 +688,11 @@ async function restoreFullBackup(backupFolder, options = {}) {
     message: `Restauração completa do backup ${path.basename(backupFolder)}: ${allOk ? "Concluída com sucesso" : "Parcialmente concluída"}`,
   });
 
-  return { ok: allOk, results };
+  return {
+    ok: allOk, results,
+    error: allOk ? undefined : "Restauração incompleta. " +
+      results.filter((r) => !r.ok).map((r) => r.error || r.message).join(" "),
+  };
 }
 
 // 10. Exclusão estritamente confinada de um Backup

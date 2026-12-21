@@ -99,6 +99,7 @@ function registerServicesHandlers(ipcMain, getWin) {
     }
   });
 
+  const changing = new Set();
   ipcMain.handle("services:set", async (_e, payload) => {
     const id = typeof payload?.id === "string" ? payload.id : "";
     const state = typeof payload?.state === "string" ? payload.state : "";
@@ -113,24 +114,25 @@ function registerServicesHandlers(ipcMain, getWin) {
       }
     };
 
+    if (changing.has(known.id)) return { ok: false, error: "Aguarde a alteração deste serviço." };
+    changing.add(known.id);
     send({ phase: "start", id: known.id, state });
     try {
-      // Snapshot prévio do serviço em userData/backups/snapshots antes de alterar
-      let backupFile = null;
-      try {
-        const { createBackup } = require("./backup.cjs");
-        const prevList = cachedServices?.services || (await queryServicesRealtime().catch(() => []));
-        const prevSvc = prevList.find((s) => s.id.toLowerCase() === known.id.toLowerCase());
-        if (prevSvc) {
-          backupFile = await createBackup(`service-${known.id}`, {
-            type: "service",
-            serviceId: known.id,
-            previousStartupType: prevSvc.startupType,
-            previousStatus: prevSvc.status,
-            capturedAt: new Date().toISOString(),
-          });
-        }
-      } catch (_) {}
+      cachedServices = null;
+      const { createBackup } = require("./backup.cjs");
+      const previous = (await queryServicesRealtime()).find(s => s.id === known.id);
+      if (!previous?.isInstalled || !VALID_STATES.has(previous.startupType)) {
+        throw Error("Não foi possível confirmar o modo de inicialização anterior. Serviço preservado.");
+      }
+      const backupFile = await createBackup(`service-${known.id}`, {
+        type: "service",
+        serviceId: known.id,
+        previousStartupType: previous.startupType,
+        previousStatus: previous.status,
+        capturedAt: new Date().toISOString(),
+      }).catch(err => {
+        throw Error("Não foi possível salvar a cópia anterior. Serviço preservado. " + err.message);
+      });
 
       const result = await runPowerShell("services.ps1", ["-ServiceId", known.id, "-State", state], {
         channel: "services",
@@ -141,8 +143,8 @@ function registerServicesHandlers(ipcMain, getWin) {
       }).promise;
 
       const ok = Boolean(result.ok && result.code === 0);
+      let warning = "";
       if (ok) {
-        cachedServices = null;
         try {
           const { recordChange } = require("./changeLog.cjs");
           await recordChange({
@@ -153,11 +155,13 @@ function registerServicesHandlers(ipcMain, getWin) {
             backupFile,
             timestamp: new Date().toISOString(),
           });
-        } catch (_) {}
+        } catch {
+          warning = " A cópia foi salva, mas o histórico não foi atualizado.";
+        }
       }
       let message = "Estado do serviço verificado.";
       if (ok) {
-        message = `Serviço ${known.id} alterado para ${state} com sucesso.`;
+        message = `Serviço ${known.id} alterado para ${state} com sucesso.` + warning;
       } else if (result.code === 2) {
         message = "Requer privilégios de Administrador. Execute o painel como Administrador.";
       } else {
@@ -172,6 +176,9 @@ function registerServicesHandlers(ipcMain, getWin) {
       const response = { ok: false, id: known.id, state, code: -1, message, error: message };
       send({ phase: "done", ...response });
       return response;
+    } finally {
+      changing.delete(known.id);
+      cachedServices = null;
     }
   });
 }
