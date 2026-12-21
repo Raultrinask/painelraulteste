@@ -125,7 +125,7 @@ Clique no ícone de **nuvem** no topo do painel. A aba **Atualização do painel
 
 ## 🔒 Segurança
 
-- Backup completo (registro, serviços, energia e rede) com verificação SHA-256 antes de restaurar.
+- Backup completo (registro, serviços, energia e rede) com manifesto assinado no Windows e verificação SHA-256 antes de restaurar. Cópias antigas sem assinatura continuam visíveis, mas não podem ser restauradas: crie uma nova cópia autenticada e só então exclua a antiga.
 - Serviços do Windows só são alterados depois de salvar o estado anterior; serviços críticos ficam protegidos.
 - DNS conferido depois de aplicado; se o Windows não confirmar, a configuração anterior volta.
 - Licença e permissões assinadas com Ed25519.

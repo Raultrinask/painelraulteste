@@ -141,7 +141,7 @@ test("handlers IPC rejeitam payloads de injeção e traversal sem executar coman
     );
     const restoreTampered = await restoreBackupItem(backupDir, "services", { customDir: tmpRoot });
     assert.equal(restoreTampered.ok, false);
-    assert.ok(restoreTampered.error.includes("SHA-256"));
+    assert.match(restoreTampered.error || restoreTampered.message, /SHA-256|assinatura|autentic/i);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

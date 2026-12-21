@@ -19,6 +19,24 @@ const execFileAsync = util.promisify(execFile);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERVICE_NAME_REGEX = /^[A-Za-z0-9_.-]{1,128}$/;
 const MAX_AUDIT_LOG_BYTES = 512 * 1024;
+const MAX_BACKUP_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_MANIFEST_BYTES = 16 * 1024;
+const MAX_SIGNATURE_BYTES = 8 * 1024;
+const BACKUP_SIGNATURE_FILE = "manifest.sig";
+const BACKUP_SIGNATURE_ALGORITHM = "RSASSA-PKCS1-v1_5-SHA256";
+const BACKUP_CERT_SUBJECT = "CN=Raul Otimizacao Backup Manifest";
+const BACKUP_KEY_SDDL = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)";
+const BACKUP_DIRECTORY_SDDL = "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+const PROTECTED_PATH_SEGMENT = /^[A-Za-z0-9_-]{1,96}$/;
+const REGISTRY_EXPORT_ROOTS = Object.freeze({
+  "systemprofile.reg": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile",
+  "gamebar-dvr.reg": "HKEY_CURRENT_USER\\System\\GameConfigStore",
+  "gamedvr-user.reg": "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+  "desktop-effects.reg": "HKEY_CURRENT_USER\\Control Panel\\Desktop",
+  "explorer-advanced.reg": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+  "priority-control.reg": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl",
+  "tcp-parameters.reg": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters",
+});
 
 let electronAppRef = null;
 
@@ -114,17 +132,347 @@ async function writeAuditLog(entry, appInstance) {
   }
 }
 
+// Bound reads before allocating memory; consume only regular files.
+async function readBoundedFile(filePath, maxBytes) {
+  const info = await fs.promises.lstat(filePath);
+  if (!info.isFile() || info.isSymbolicLink()) throw new Error("Arquivo de backup inválido.");
+  const handle = await fs.promises.open(filePath, "r");
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > maxBytes) throw new Error("Arquivo de backup excede o limite permitido.");
+    const bytes = Buffer.alloc(stat.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) throw new Error("Arquivo de backup alterado durante a leitura.");
+      offset += bytesRead;
+    }
+    if ((await handle.read(Buffer.alloc(1), 0, 1, offset)).bytesRead) {
+      throw new Error("Arquivo de backup alterado durante a leitura.");
+    }
+    return bytes;
+  } finally {
+    await handle.close();
+  }
+}
+
 async function calculateFileSha256(filePath) {
   try {
-    const buffer = await fs.promises.readFile(filePath);
+    const buffer = await readBoundedFile(filePath, MAX_BACKUP_FILE_BYTES);
     return crypto.createHash("sha256").update(buffer).digest("hex");
   } catch (_) {
     return null;
   }
 }
 
+function calculateBufferSha256(buffer) {
+  return crypto.createHash("sha256").update(buffer).digest("hex");
+}
+
+async function runPowerShellJson(script, env, runner = execFileAsync) {
+  const { stdout } = await runner(
+    getPowerShellPath(),
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+    { windowsHide: true, timeout: 30_000, env: { ...process.env, ...env } }
+  );
+  const lastLine = String(stdout || "").trim().split(/\r?\n/).filter(Boolean).at(-1);
+  if (!lastLine) throw new Error("O Windows não retornou o resultado criptográfico esperado.");
+  return JSON.parse(lastLine);
+}
+
+async function signManifestBytesWindows(manifestBytes, context) {
+  return runPowerShellJson(`
+    $ErrorActionPreference = 'Stop'
+    $subject = $env:RAUL_BACKUP_CERT_SUBJECT
+    $now = Get-Date
+    $cert = Get-ChildItem -Path Cert:\\LocalMachine\\My | Where-Object {
+      $_.Subject -eq $subject -and $_.HasPrivateKey -and $_.NotBefore -le $now -and $_.NotAfter -gt $now
+    } | Sort-Object NotAfter -Descending | Select-Object -First 1
+    if (-not $cert) {
+      $keyAcl = New-Object System.Security.AccessControl.FileSecurity
+      $keyAcl.SetSecurityDescriptorSddlForm($env:RAUL_BACKUP_KEY_SDDL)
+      $certificateOptions = @{
+        Subject = $subject
+        CertStoreLocation = 'Cert:\\LocalMachine\\My'
+        KeyAlgorithm = 'RSA'
+        KeyLength = 3072
+        HashAlgorithm = 'SHA256'
+        KeyExportPolicy = 'NonExportable'
+        KeyUsage = 'DigitalSignature'
+        NotAfter = $now.AddYears(20)
+        SecurityDescriptor = $keyAcl
+      }
+      $cert = New-SelfSignedCertificate @certificateOptions
+    }
+    $bytes = [Convert]::FromBase64String($env:RAUL_BACKUP_MANIFEST)
+    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+    try {
+      $signature = $rsa.SignData(
+        $bytes,
+        [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+        [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+      )
+      [PSCustomObject]@{
+        ok = $true
+        thumbprint = $cert.Thumbprint
+        signature = [Convert]::ToBase64String($signature)
+      } | ConvertTo-Json -Compress
+    } finally {
+      if ($rsa) { $rsa.Dispose() }
+    }
+  `, {
+    RAUL_BACKUP_CERT_SUBJECT: BACKUP_CERT_SUBJECT,
+    RAUL_BACKUP_KEY_SDDL: BACKUP_KEY_SDDL,
+    RAUL_BACKUP_MANIFEST: manifestBytes.toString("base64"),
+  }, context.securityExecFileAsync);
+}
+
+async function verifyManifestBytesWindows(manifestBytes, signature, context) {
+  const result = await runPowerShellJson(`
+    $ErrorActionPreference = 'Stop'
+    $thumbprint = $env:RAUL_BACKUP_CERT_THUMBPRINT
+    $cert = Get-ChildItem -Path Cert:\\LocalMachine\\My | Where-Object {
+      $_.Thumbprint -eq $thumbprint -and $_.Subject -eq $env:RAUL_BACKUP_CERT_SUBJECT
+    } | Select-Object -First 1
+    if (-not $cert) {
+      [PSCustomObject]@{ valid = $false } | ConvertTo-Json -Compress
+      exit 0
+    }
+    $bytes = [Convert]::FromBase64String($env:RAUL_BACKUP_MANIFEST)
+    $signature = [Convert]::FromBase64String($env:RAUL_BACKUP_SIGNATURE)
+    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
+    try {
+      $valid = $rsa.VerifyData(
+        $bytes,
+        $signature,
+        [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+        [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+      )
+      [PSCustomObject]@{ valid = $valid } | ConvertTo-Json -Compress
+    } finally {
+      if ($rsa) { $rsa.Dispose() }
+    }
+  `, {
+    RAUL_BACKUP_CERT_SUBJECT: BACKUP_CERT_SUBJECT,
+    RAUL_BACKUP_CERT_THUMBPRINT: signature.certificateThumbprint.toUpperCase(),
+    RAUL_BACKUP_MANIFEST: manifestBytes.toString("base64"),
+    RAUL_BACKUP_SIGNATURE: signature.signature,
+  }, context.securityExecFileAsync);
+  return result?.valid === true;
+}
+
+async function prepareProtectedWindowsPath(segments, requireNewFrom, context) {
+  if (!Array.isArray(segments) || !segments.length ||
+      segments.some((segment) => !PROTECTED_PATH_SEGMENT.test(segment)) ||
+      !Number.isInteger(requireNewFrom) || requireNewFrom < 0 || requireNewFrom > segments.length) {
+    throw new Error("Identidade de diretório protegido inválida.");
+  }
+  const result = await runPowerShellJson(`
+    $ErrorActionPreference = 'Stop'
+    $sections = [System.Security.AccessControl.AccessControlSections]::Owner -bor
+      [System.Security.AccessControl.AccessControlSections]::Group -bor
+      [System.Security.AccessControl.AccessControlSections]::Access
+    $expected = New-Object System.Security.AccessControl.DirectorySecurity
+    $expected.SetSecurityDescriptorSddlForm($env:RAUL_BACKUP_DIRECTORY_SDDL)
+    $expectedSddl = $expected.GetSecurityDescriptorSddlForm($sections)
+
+    function Assert-TrustedDirectory([string]$candidate) {
+      $item = Get-Item -LiteralPath $candidate -Force -ErrorAction Stop
+      if (-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw "O caminho protegido contém redirecionamento ou não é um diretório."
+      }
+      $actual = Get-Acl -LiteralPath $candidate -ErrorAction Stop
+      if (-not $actual.AreAccessRulesProtected -or
+          $actual.GetSecurityDescriptorSddlForm($sections) -ne $expectedSddl) {
+        throw "O proprietário ou a DACL do diretório protegido não é confiável."
+      }
+    }
+
+    function New-TrustedDirectory([string]$candidate, [bool]$mustBeNew) {
+      if (Test-Path -LiteralPath $candidate) {
+        if ($mustBeNew) { throw "O diretório protegido temporário já existe." }
+      } else {
+        $null = [IO.Directory]::CreateDirectory($candidate, $expected)
+      }
+      Assert-TrustedDirectory $candidate
+    }
+
+    $commonData = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
+    if ([string]::IsNullOrWhiteSpace($commonData) -or -not [IO.Path]::IsPathRooted($commonData)) {
+      throw "O Windows não informou o diretório de dados compartilhados."
+    }
+    $commonData = [IO.Path]::GetFullPath($commonData)
+    $commonItem = Get-Item -LiteralPath $commonData -Force -ErrorAction Stop
+    if (-not $commonItem.PSIsContainer -or (($commonItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+      throw "O diretório de dados compartilhados do Windows não é confiável."
+    }
+
+    $appRoot = Join-Path $commonData 'Raul Otimizacao Secure'
+    New-TrustedDirectory $appRoot $false
+    $current = $appRoot
+    $segments = @((ConvertFrom-Json ([Text.Encoding]::UTF8.GetString(
+      [Convert]::FromBase64String($env:RAUL_BACKUP_PATH_SEGMENTS)
+    ))))
+    $newFrom = [int]$env:RAUL_BACKUP_REQUIRE_NEW_FROM
+    for ($index = 0; $index -lt $segments.Count; $index++) {
+      $segment = [string]$segments[$index]
+      if ($segment -notmatch '^[A-Za-z0-9_-]{1,96}$') { throw "Segmento de diretório protegido inválido." }
+      $current = Join-Path $current $segment
+      New-TrustedDirectory $current ($index -ge $newFrom)
+    }
+    [PSCustomObject]@{ ok = $true; path = $current } | ConvertTo-Json -Compress
+  `, {
+    RAUL_BACKUP_DIRECTORY_SDDL: BACKUP_DIRECTORY_SDDL,
+    RAUL_BACKUP_PATH_SEGMENTS: Buffer.from(JSON.stringify(segments), "utf8").toString("base64"),
+    RAUL_BACKUP_REQUIRE_NEW_FROM: String(requireNewFrom),
+  }, context.securityExecFileAsync);
+  if (!result?.ok || typeof result.path !== "string" || !path.isAbsolute(result.path)) {
+    throw new Error("O Windows não confirmou o diretório protegido.");
+  }
+  return result.path;
+}
+
+const productionSecurityContext = Object.freeze({
+  authenticationAvailable: process.platform === "win32",
+  protectedStaging: process.platform === "win32",
+  execFileAsync,
+  securityExecFileAsync: execFileAsync,
+  auditLog: writeAuditLog,
+  signManifestBytes: signManifestBytesWindows,
+  verifyManifestBytes: verifyManifestBytesWindows,
+  prepareProtectedPath: prepareProtectedWindowsPath,
+});
+
+async function signBackupManifest(backupFolder, context = productionSecurityContext) {
+  if (!context.authenticationAvailable) {
+    return { ok: false, authenticated: false, reason: "Assinatura de backup indisponível nesta plataforma." };
+  }
+  try {
+    const manifestBytes = await readBoundedFile(path.join(backupFolder, "manifest.json"), MAX_MANIFEST_BYTES);
+    const result = await context.signManifestBytes(manifestBytes, context);
+    if (!result?.ok || !/^[0-9A-F]{40}$/i.test(String(result.thumbprint || "")) ||
+        typeof result.signature !== "string" || !result.signature) {
+      throw new Error("Assinatura de manifesto inválida.");
+    }
+    await fs.promises.writeFile(path.join(backupFolder, BACKUP_SIGNATURE_FILE), JSON.stringify({
+      version: 1,
+      algorithm: BACKUP_SIGNATURE_ALGORITHM,
+      certificateThumbprint: result.thumbprint.toUpperCase(),
+      signature: result.signature,
+    }, null, 2), { encoding: "utf8", mode: 0o600 });
+    return { ok: true, authenticated: true };
+  } catch (err) {
+    return { ok: false, authenticated: false, reason: err?.message || String(err) };
+  }
+}
+
+async function loadAuthenticatedManifest(backupFolder, context = productionSecurityContext) {
+  let manifestBytes;
+  try {
+    manifestBytes = await readBoundedFile(path.join(backupFolder, "manifest.json"), MAX_MANIFEST_BYTES);
+  } catch (_) {
+    return { valid: false, reason: "Manifesto não encontrado" };
+  }
+
+  if (!context.authenticationAvailable) {
+    return { valid: false, authenticated: false, reason: "Backups sem autenticação não podem ser restaurados nesta plataforma." };
+  }
+
+  try {
+    const signature = JSON.parse((await readBoundedFile(path.join(backupFolder, BACKUP_SIGNATURE_FILE), MAX_SIGNATURE_BYTES)).toString("utf8"));
+    if (signature?.version !== 1 || signature?.algorithm !== BACKUP_SIGNATURE_ALGORITHM ||
+        !/^[0-9A-F]{40}$/i.test(String(signature?.certificateThumbprint || "")) ||
+        typeof signature?.signature !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(signature.signature)) {
+      return { valid: false, reason: "Manifesto sem assinatura confiável. Crie um novo backup." };
+    }
+    if (!(await context.verifyManifestBytes(manifestBytes, signature, context))) {
+      return { valid: false, reason: "Assinatura do manifesto inválida. Restauração bloqueada." };
+    }
+    const manifest = JSON.parse(manifestBytes.toString("utf8"));
+    if (manifest?.backupId !== path.basename(backupFolder) || !Array.isArray(manifest?.items)) {
+      return { valid: false, reason: "Identidade ou estrutura do manifesto inválida. Restauração bloqueada." };
+    }
+    return { valid: true, authenticated: true, manifest, manifestBytes };
+  } catch (err) {
+    return { valid: false, reason: `Não foi possível autenticar o manifesto: ${err?.message || String(err)}` };
+  }
+}
+
+function decodeRegistryExport(buffer) {
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return buffer.subarray(2).toString("utf16le");
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return buffer.subarray(3).toString("utf8");
+  }
+  return buffer.toString("utf8");
+}
+
+function validateRegistryExport(fileName, buffer) {
+  const expectedRoot = Object.hasOwn(REGISTRY_EXPORT_ROOTS, fileName) ? REGISTRY_EXPORT_ROOTS[fileName] : null;
+  if (!expectedRoot || !Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length > 16 * 1024 * 1024) {
+    return { ok: false, error: "Arquivo de registro fora do escopo permitido." };
+  }
+  const text = decodeRegistryExport(buffer);
+  if (text.includes("\0")) return { ok: false, error: "Codificação de registro inválida." };
+  const physicalLines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const logicalLines = [];
+  for (let i = 0; i < physicalLines.length; i++) {
+    let line = physicalLines[i].trim();
+    while (line.endsWith("\\")) {
+      if (++i >= physicalLines.length) return { ok: false, error: "Continuação de registro incompleta." };
+      line = line.slice(0, -1) + physicalLines[i].trim();
+    }
+    logicalLines.push(line);
+  }
+  const first = logicalLines.findIndex((line) => line && !line.startsWith(";"));
+  if (first < 0 || logicalLines[first] !== "Windows Registry Editor Version 5.00") {
+    return { ok: false, error: "Cabeçalho de exportação do registro inválido." };
+  }
+  let sectionSeen = false;
+  for (const line of logicalLines.slice(first + 1)) {
+    if (!line || line.startsWith(";")) continue;
+    const section = line.match(/^\[([^\]]+)\]$/);
+    if (section) {
+      const registryPath = section[1];
+      if (registryPath.startsWith("-") ||
+          !(registryPath.toLowerCase() === expectedRoot.toLowerCase() ||
+            registryPath.toLowerCase().startsWith(expectedRoot.toLowerCase() + "\\"))) {
+        return { ok: false, error: "Exportação contém chave fora da raiz autorizada." };
+      }
+      sectionSeen = true;
+      continue;
+    }
+    if (!sectionSeen) return { ok: false, error: "Valor de registro sem chave autorizada." };
+    const assignment = line.match(/^(?:@|"(?:[^"\\]|\\.)*")=(.*)$/);
+    if (!assignment || assignment[1] === "-" ||
+        !/^(?:"(?:[^"\\]|\\.)*"|dword:[0-9a-f]{8}|hex(?:(?:\((?:2|7|b)\)))?:(?:[0-9a-f]{2}(?:,[0-9a-f]{2})*)?)$/i.test(assignment[1])) {
+      return { ok: false, error: "Exportação contém tipo ou operação de registro não autorizada." };
+    }
+  }
+  return sectionSeen ? { ok: true } : { ok: false, error: "Exportação sem chave de registro." };
+}
+
+async function stageRegistryExport(fileName, bytes, context = productionSecurityContext) {
+  if (!context.protectedStaging) throw new Error("Área protegida de restauração indisponível.");
+  const stageName = `restore-${crypto.randomBytes(16).toString("hex")}`;
+  const stageDir = await context.prepareProtectedPath(["registry-restore-staging", stageName], 1, context);
+  const stageFile = path.join(stageDir, fileName);
+  await fs.promises.writeFile(stageFile, bytes, { flag: "wx", mode: 0o600 });
+  return { stageDir, stageFile };
+}
+
+async function readVerifiedBackupFile(filePath, backupFolder, expectedHash) {
+  const realPath = await assertRealPathInsideRoot(filePath, backupFolder, false);
+  const bytes = await readBoundedFile(realPath, MAX_BACKUP_FILE_BYTES);
+  if (!expectedHash || calculateBufferSha256(bytes) !== expectedHash) {
+    throw new Error("Integridade do backup comprometida (SHA-256 inválido). Restauração bloqueada.");
+  }
+  return { realPath, bytes };
+}
+
 // 1. Criação de Ponto de Restauração do Windows (sem interpolação em string PS)
-async function createSystemRestorePoint(description = "Raul Otimizacao Backup Inicial") {
+async function createSystemRestorePoint(description = "Raul Otimizacao Backup Inicial", context = productionSecurityContext) {
   const safeDescription = String(description || "Raul Otimizacao Backup")
     .replace(/[^a-zA-Z0-9 áéíóúâêôãõçÁÉÍÓÚÂÊÔÃÕÇ._-]/g, " ")
     .trim()
@@ -145,7 +493,7 @@ async function createSystemRestorePoint(description = "Raul Otimizacao Backup In
   `;
 
   try {
-    const { stdout } = await execFileAsync(
+    const { stdout } = await context.execFileAsync(
       getPowerShellPath(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
       {
@@ -170,7 +518,7 @@ async function createSystemRestorePoint(description = "Raul Otimizacao Backup In
 }
 
 // 2. Exportação assíncrona de Chaves de Registro
-async function exportRegistryKeys(backupFolder) {
+async function exportRegistryKeys(backupFolder, context = productionSecurityContext) {
   const regDir = path.join(backupFolder, "registry");
   await fs.promises.mkdir(regDir, { recursive: true });
 
@@ -188,14 +536,14 @@ async function exportRegistryKeys(backupFolder) {
   for (const item of keysToExport) {
     const dest = path.join(regDir, item.name);
     try {
-      await execFileAsync("reg.exe", ["export", item.key, dest, "/y"], {
+      await context.execFileAsync("reg.exe", ["export", item.key, dest, "/y"], {
         windowsHide: true,
         timeout: 15_000,
       });
       const stat = await fs.promises.stat(dest).catch(() => null);
       if (stat && stat.size > 0) {
         const sha256 = await calculateFileSha256(dest);
-        results.push({ name: item.name, path: dest, ok: true, sha256 });
+        results.push({ name: item.name, ok: true, sha256 });
       } else {
         results.push({ name: item.name, ok: false, error: "Chave inexistente ou vazia" });
       }
@@ -207,7 +555,7 @@ async function exportRegistryKeys(backupFolder) {
 }
 
 // 3. Snapshot de Serviços
-async function snapshotServices(backupFolder) {
+async function snapshotServices(backupFolder, context = productionSecurityContext) {
   const targetServices = [
     "SysMain", "WSearch", "DiagTrack", "dmwappushservice",
     "Spooler", "XblAuthManager", "XblGameSave", "XboxNetApiSvc",
@@ -234,7 +582,7 @@ async function snapshotServices(backupFolder) {
   `;
 
   try {
-    const { stdout } = await execFileAsync(
+    const { stdout } = await context.execFileAsync(
       getPowerShellPath(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
       { windowsHide: true, timeout: 15_000 }
@@ -251,9 +599,9 @@ async function snapshotServices(backupFolder) {
 }
 
 // 4. Snapshot de Esquema de Energia Ativo
-async function snapshotPower(backupFolder) {
+async function snapshotPower(backupFolder, context = productionSecurityContext) {
   try {
-    const { stdout } = await execFileAsync("powercfg.exe", ["/getactivescheme"], {
+    const { stdout } = await context.execFileAsync("powercfg.exe", ["/getactivescheme"], {
       windowsHide: true,
       timeout: 5_000,
     });
@@ -277,7 +625,7 @@ async function snapshotPower(backupFolder) {
 }
 
 // 5. Snapshot de Configurações de Rede
-async function snapshotNetwork(backupFolder) {
+async function snapshotNetwork(backupFolder, context = productionSecurityContext) {
   const psScript = `
     $ErrorActionPreference = 'SilentlyContinue'
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -301,7 +649,7 @@ async function snapshotNetwork(backupFolder) {
   `;
 
   try {
-    const { stdout } = await execFileAsync(
+    const { stdout } = await context.execFileAsync(
       getPowerShellPath(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
       { windowsHide: true, timeout: 15_000 }
@@ -318,105 +666,157 @@ async function snapshotNetwork(backupFolder) {
 }
 
 // 6. Criação de Backup Completo Pré-Otimização
-async function createFullBackup(options = {}) {
+async function createFullBackup(options = {}, context = productionSecurityContext) {
   const startTime = Date.now();
   const baseDir = options.customDir || getDefaultBackupDir();
-  const backupId = `backup_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`;
+  const backupId = `backup_${Date.now()}_${crypto.randomBytes(8).toString("hex")}`;
   const backupFolder = path.join(baseDir, backupId);
+  let workFolder;
+  let protectedStageParent;
 
-  await fs.promises.mkdir(backupFolder, { recursive: true });
+  if (context.protectedStaging && context.authenticationAvailable) {
+    try {
+      const stageName = `create-${crypto.randomBytes(16).toString("hex")}`;
+      workFolder = await context.prepareProtectedPath(
+        ["backup-creation-staging", stageName, backupId], 1, context
+      );
+      protectedStageParent = path.dirname(workFolder);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Não foi possível preparar a área protegida do backup: ${err?.message || String(err)}`,
+        backupId,
+        folder: backupFolder,
+      };
+    }
+  } else {
+    return {
+      ok: false,
+      error: "A criação de backups autenticados exige a proteção criptográfica e de diretórios do Windows.",
+      backupId,
+      folder: backupFolder,
+    };
+  }
 
-  const manifest = {
-    backupId,
-    timestamp: new Date().toISOString(),
-    panelVersion: require("../../../package.json").version,
-    machine: os.hostname(),
-    os: `${os.type()} ${os.release()}`,
-    items: [],
-    restorePoint: null,
-    status: "in-progress",
-  };
+  try {
+    const manifest = {
+      backupId,
+      timestamp: new Date().toISOString(),
+      panelVersion: require("../../../package.json").version,
+      machine: os.hostname(),
+      os: `${os.type()} ${os.release()}`,
+      items: [],
+      restorePoint: null,
+      status: "in-progress",
+    };
 
-  const regResults = await exportRegistryKeys(backupFolder);
-  manifest.items.push({
-    category: "registry",
-    files: regResults.filter((r) => r.ok),
-    failures: regResults.filter((r) => !r.ok),
-  });
-
-  const servResult = await snapshotServices(backupFolder);
-  if (servResult.ok) {
+    const regResults = await exportRegistryKeys(workFolder, context);
     manifest.items.push({
-      category: "services",
-      file: "services-snapshot.json",
-      sha256: servResult.sha256,
-      count: servResult.count,
+      category: "registry",
+      files: regResults.filter((r) => r.ok),
+      failures: regResults.filter((r) => !r.ok),
     });
-  }
 
-  const powerResult = await snapshotPower(backupFolder);
-  if (powerResult.ok) {
-    manifest.items.push({
-      category: "power",
-      file: "power-scheme.json",
-      sha256: powerResult.sha256,
-      guid: powerResult.guid,
-    });
-  }
+    const servResult = await snapshotServices(workFolder, context);
+    if (servResult.ok) {
+      manifest.items.push({
+        category: "services",
+        file: "services-snapshot.json",
+        sha256: servResult.sha256,
+        count: servResult.count,
+      });
+    }
 
-  const netResult = await snapshotNetwork(backupFolder);
-  if (netResult.ok) {
-    manifest.items.push({
-      category: "network",
-      file: "network-snapshot.json",
-      sha256: netResult.sha256,
-      count: netResult.count,
-    });
-  }
+    const powerResult = await snapshotPower(workFolder, context);
+    if (powerResult.ok) {
+      manifest.items.push({
+        category: "power",
+        file: "power-scheme.json",
+        sha256: powerResult.sha256,
+        guid: powerResult.guid,
+      });
+    }
 
-  if (options.createRestorePoint) {
-    manifest.restorePoint = await createSystemRestorePoint(`Raul Otimizacao Baseline ${backupId}`);
-  }
+    const netResult = await snapshotNetwork(workFolder, context);
+    if (netResult.ok) {
+      manifest.items.push({
+        category: "network",
+        file: "network-snapshot.json",
+        sha256: netResult.sha256,
+        count: netResult.count,
+      });
+    }
 
-  const complete = regResults.some((r) => r.ok) && servResult.count > 0 &&
-    netResult.count > 0 && UUID_REGEX.test(powerResult.guid || "");
-  manifest.status = complete ? "completed" : "incomplete";
-  manifest.durationMs = Date.now() - startTime;
+    if (options.createRestorePoint) {
+      manifest.restorePoint = await createSystemRestorePoint(`Raul Otimizacao Baseline ${backupId}`, context);
+    }
 
-  const manifestPath = path.join(backupFolder, "manifest.json");
-  await fs.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+    const complete = regResults.some((r) => r.ok) && servResult.count > 0 &&
+      netResult.count > 0 && UUID_REGEX.test(powerResult.guid || "");
+    manifest.status = complete ? "completed" : "incomplete";
+    manifest.durationMs = Date.now() - startTime;
 
-  const integrity = await verifyBackupIntegrity(backupFolder);
-  const ok = complete && integrity.valid;
-  const error = ok ? undefined : "Backup incompleto ou com falha de integridade. Verifique as permissões e crie outro backup antes de alterar o sistema.";
-  if (!ok && complete) {
-    manifest.status = "incomplete";
+    const manifestPath = path.join(workFolder, "manifest.json");
     await fs.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+
+    let signature = await signBackupManifest(workFolder, context);
+    let integrity = signature.ok
+      ? await verifyBackupIntegrity(workFolder, context)
+      : { valid: false, authenticated: false, reason: signature.reason };
+    let ok = complete && signature.ok && integrity.valid;
+    let error = ok ? undefined : "Backup incompleto ou com falha de integridade. Verifique as permissões e crie outro backup antes de alterar o sistema.";
+    if (!ok && complete) {
+      manifest.status = "incomplete";
+      await fs.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+      signature = await signBackupManifest(workFolder, context);
+      integrity = signature.ok
+        ? await verifyBackupIntegrity(workFolder, context)
+        : { valid: false, authenticated: false, reason: signature.reason };
+    }
+    manifest.manifestSha256 = await calculateFileSha256(manifestPath);
+
+    if (workFolder !== backupFolder) {
+      try {
+        await fs.promises.mkdir(baseDir, { recursive: true });
+        await fs.promises.cp(workFolder, backupFolder, { recursive: true, force: false, errorOnExist: true });
+        integrity = await verifyBackupIntegrity(backupFolder, context);
+        if (ok && !integrity.valid) {
+          ok = false;
+          error = "A cópia publicada do backup não passou pela verificação final. Restauração bloqueada.";
+        }
+      } catch (err) {
+        ok = false;
+        error = `Não foi possível publicar o backup assinado: ${err?.message || String(err)}`;
+        integrity = { valid: false, authenticated: false, reason: error };
+      }
+    }
+
+    await context.auditLog({
+      timestamp: manifest.timestamp,
+      type: "BACKUP_CREATE",
+      target: backupId,
+      status: ok ? "1" : "0",
+      message: error || `Backup ${backupId} criado e verificado.`,
+    });
+
+    return { ok, error, backupId, folder: backupFolder, manifest, integrity };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err), backupId, folder: backupFolder };
+  } finally {
+    if (protectedStageParent) {
+      await fs.promises.rm(protectedStageParent, { recursive: true, force: true }).catch(() => {});
+    }
   }
-  manifest.manifestSha256 = await calculateFileSha256(manifestPath);
-
-  await writeAuditLog({
-    timestamp: manifest.timestamp,
-    type: "BACKUP_CREATE",
-    target: backupId,
-    status: ok ? "1" : "0",
-    message: error || `Backup ${backupId} criado e verificado.`,
-  });
-
-  return { ok, error, backupId, folder: backupFolder, manifest, integrity };
 }
 
 // 7. Verificação de Integridade de um Backup (assíncrona)
-async function verifyBackupIntegrity(backupFolder) {
-  const manifestFile = path.join(backupFolder, "manifest.json");
+async function verifyBackupIntegrity(backupFolder, context = productionSecurityContext) {
   try {
-    await fs.promises.access(manifestFile);
-  } catch (_) {
-    return { valid: false, reason: "Manifesto não encontrado" };
-  }
-
-  try {
-    const manifest = JSON.parse(await fs.promises.readFile(manifestFile, "utf8"));
+    const authenticity = await loadAuthenticatedManifest(backupFolder, context);
+    if (!authenticity.valid) {
+      return { valid: false, authenticated: false, reason: authenticity.reason };
+    }
+    const manifest = authenticity.manifest;
     const verifiedFiles = [];
     const corruptedFiles = [];
 
@@ -447,7 +847,8 @@ async function verifyBackupIntegrity(backupFolder) {
     }
 
     return {
-      valid: manifest.status !== "incomplete" && corruptedFiles.length === 0 && verifiedFiles.length > 0,
+      valid: manifest.status === "completed" && corruptedFiles.length === 0 && verifiedFiles.length > 0,
+      authenticated: authenticity.authenticated,
       verifiedCount: verifiedFiles.length,
       corruptedCount: corruptedFiles.length,
       verifiedFiles,
@@ -459,7 +860,7 @@ async function verifyBackupIntegrity(backupFolder) {
 }
 
 // 8. Listagem assíncrona de Backups Existentes
-async function listBackups(customDir) {
+async function listBackups(customDir, context = productionSecurityContext) {
   const baseDir = customDir || getDefaultBackupDir();
   try {
     const entries = await fs.promises.readdir(baseDir, { withFileTypes: true });
@@ -470,9 +871,9 @@ async function listBackups(customDir) {
         const folder = path.join(baseDir, ent.name);
         const manifestPath = path.join(folder, "manifest.json");
         try {
-          const manifestRaw = await fs.promises.readFile(manifestPath, "utf8");
+          const manifestRaw = (await readBoundedFile(manifestPath, MAX_MANIFEST_BYTES)).toString("utf8");
           const manifest = JSON.parse(manifestRaw);
-          const integrity = await verifyBackupIntegrity(folder);
+          const integrity = await verifyBackupIntegrity(folder, context);
           backups.push({
             id: ent.name,
             folder,
@@ -494,20 +895,18 @@ async function listBackups(customDir) {
 }
 
 // 9. Restauração real e validada de um Componente ou Backup Completo
-async function restoreBackupItem(backupFolder, category, options = {}) {
+async function restoreBackupItem(backupFolder, category, options = {}, context = productionSecurityContext) {
   const rootDir = options.customDir || getDefaultBackupDir();
   const safeFolder = await assertRealPathInsideRoot(backupFolder, rootDir, false);
   if (!path.basename(safeFolder).startsWith("backup_")) {
     return { ok: false, error: "Pasta de backup inválida." };
   }
 
-  const manifestFile = path.join(safeFolder, "manifest.json");
-  let manifest;
-  try {
-    manifest = JSON.parse(await fs.promises.readFile(manifestFile, "utf8"));
-  } catch (_) {
-    return { ok: false, error: "Manifesto não encontrado ou corrompido." };
+  const authenticity = await loadAuthenticatedManifest(safeFolder, context);
+  if (!authenticity.valid) {
+    return { ok: false, error: authenticity.reason || "Manifesto não autenticado. Restauração bloqueada." };
   }
+  const manifest = authenticity.manifest;
 
   const catItem = (manifest.items || []).find((i) => i.category === category);
   if (!catItem) return { ok: false, error: `Categoria ${category} não encontrada no backup.` };
@@ -518,24 +917,33 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
   if (category === "registry" && Array.isArray(catItem.files)) {
     const validatedPaths = [];
     for (const f of catItem.files) {
-      const regPath = path.join(safeFolder, "registry", path.basename(String(f.name || f.path || "")));
-      const realRegPath = await assertRealPathInsideRoot(regPath, safeFolder, false);
-      const actualHash = await calculateFileSha256(realRegPath);
-      if (!f.sha256 || !actualHash || actualHash !== f.sha256) {
-        return { ok: false, error: "Integridade do backup comprometida (SHA-256 inválido). Restauração bloqueada." };
+      const name = String(f.name || "");
+      if (!Object.hasOwn(REGISTRY_EXPORT_ROOTS, name) || path.basename(name) !== name) {
+        return { ok: false, error: "Arquivo de registro fora do escopo permitido. Restauração bloqueada." };
       }
-      validatedPaths.push({ name: f.name || path.basename(realRegPath), path: realRegPath });
+      let verified;
+      try {
+        verified = await readVerifiedBackupFile(path.join(safeFolder, "registry", name), safeFolder, f.sha256);
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+      const validation = validateRegistryExport(name, verified.bytes);
+      if (!validation.ok) return { ok: false, error: `${validation.error} Restauração bloqueada.` };
+      validatedPaths.push({ name, bytes: verified.bytes });
     }
 
     let imported = 0;
     const errors = [];
     for (const entry of validatedPaths) {
+      let staged;
       try {
-        await fs.promises.access(entry.path);
-        await execFileAsync("reg.exe", ["import", entry.path], { windowsHide: true, timeout: 15_000 });
+        staged = await stageRegistryExport(entry.name, entry.bytes, context);
+        await context.execFileAsync("reg.exe", ["import", staged.stageFile], { windowsHide: true, timeout: 15_000 });
         imported++;
       } catch (e) {
         errors.push(`${entry.name || "reg"}: ${e?.message || "erro"}`);
+      } finally {
+        if (staged?.stageDir) await fs.promises.rm(staged.stageDir, { recursive: true, force: true }).catch(() => {});
       }
     }
     success = imported > 0 && errors.length === 0;
@@ -548,20 +956,23 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
       return { ok: false, error: "GUID de plano de energia inválido no backup." };
     }
     try {
-      await execFileAsync("powercfg.exe", ["/setactive", guid], { windowsHide: true, timeout: 10_000 });
+      await context.execFileAsync("powercfg.exe", ["/setactive", guid], { windowsHide: true, timeout: 10_000 });
       success = true;
       message = `Plano de energia original (${guid}) reativado.`;
     } catch (e) {
       message = `Falha ao reativar plano de energia: ${e?.message || String(e)}`;
     }
   } else if (category === "services") {
-    const servPath = await assertRealPathInsideRoot(path.join(safeFolder, "services-snapshot.json"), safeFolder, false);
-    const actualHash = await calculateFileSha256(servPath);
-    if (!catItem.sha256 || !actualHash || actualHash !== catItem.sha256) {
-      return { ok: false, error: "Integridade do backup comprometida (SHA-256 inválido). Restauração bloqueada." };
+    let serviceBytes;
+    try {
+      ({ bytes: serviceBytes } = await readVerifiedBackupFile(
+        path.join(safeFolder, "services-snapshot.json"), safeFolder, catItem.sha256
+      ));
+    } catch (err) {
+      return { ok: false, error: err.message };
     }
     try {
-      const services = JSON.parse(await fs.promises.readFile(servPath, "utf8"));
+      const services = JSON.parse(serviceBytes.toString("utf8"));
       let restored = 0;
       const errors = [];
       for (const s of Array.isArray(services) ? services : []) {
@@ -571,7 +982,7 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
 
         const scMode = startRaw === "disabled" ? "disabled" : startRaw === "manual" ? "demand" : "auto";
         try {
-          await execFileAsync("sc.exe", ["config", svcName, `start=`, scMode], {
+          await context.execFileAsync("sc.exe", ["config", svcName, `start=`, scMode], {
             windowsHide: true,
             timeout: 10_000,
           });
@@ -588,13 +999,16 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
       message = `Erro ao ler snapshot de serviços: ${e?.message || String(e)}`;
     }
   } else if (category === "network") {
-    const netPath = await assertRealPathInsideRoot(path.join(safeFolder, "network-snapshot.json"), safeFolder, false);
-    const actualHash = await calculateFileSha256(netPath);
-    if (!catItem.sha256 || !actualHash || actualHash !== catItem.sha256) {
-      return { ok: false, error: "Integridade do backup comprometida (SHA-256 inválido). Restauração bloqueada." };
+    let networkBytes;
+    try {
+      ({ bytes: networkBytes } = await readVerifiedBackupFile(
+        path.join(safeFolder, "network-snapshot.json"), safeFolder, catItem.sha256
+      ));
+    } catch (err) {
+      return { ok: false, error: err.message };
     }
     try {
-      const adapters = JSON.parse(await fs.promises.readFile(netPath, "utf8"));
+      const adapters = JSON.parse(networkBytes.toString("utf8"));
       let restored = 0;
       const errors = [];
       for (const ad of Array.isArray(adapters) ? adapters : []) {
@@ -608,7 +1022,7 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
           const psCmd = dnsList.length > 0
             ? `Set-DnsClientServerAddress -InterfaceIndex ${ifIndex} -ServerAddresses @('${dnsList.join("','")}') -ErrorAction Stop`
             : `Set-DnsClientServerAddress -InterfaceIndex ${ifIndex} -ResetServerAddresses -ErrorAction Stop`;
-          await execFileAsync(
+          await context.execFileAsync(
             getPowerShellPath(),
             ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psCmd],
             { windowsHide: true, timeout: 10_000 }
@@ -627,7 +1041,7 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
     }
   }
 
-  await writeAuditLog({
+  await context.auditLog({
     timestamp: new Date().toISOString(),
     type: "BACKUP_RESTORE_ITEM",
     target: `${path.basename(safeFolder)}:${category}`,
@@ -640,33 +1054,38 @@ async function restoreBackupItem(backupFolder, category, options = {}) {
 
 // Confira todas as categorias antes do primeiro comando que modifica o Windows.
 // A verificação individual continua em vigor durante a execução.
-async function checkFullRestore(folder) {
-  const integrity = await verifyBackupIntegrity(folder);
+async function checkFullRestore(folder, context = productionSecurityContext) {
+  const integrity = await verifyBackupIntegrity(folder, context);
   if (!integrity.valid) throw new Error("Backup incompleto ou com falha de integridade.");
-  const read = async (file) => JSON.parse(await fs.promises.readFile(path.join(folder, file), "utf8"));
-  const manifest = await read("manifest.json");
+  const authenticity = await loadAuthenticatedManifest(folder, context);
+  if (!authenticity.valid) throw new Error("Manifesto não autenticado.");
+  const manifest = authenticity.manifest;
   const item = (category) => manifest.items.find((entry) => entry.category === category);
   if (!Array.isArray(item("registry")?.files) || !item("registry").files.length) {
     throw new Error("Backup incompleto. Crie um novo backup.");
   }
   const power = item("power");
+  const readItem = async (file, expectedHash) => {
+    const { bytes } = await readVerifiedBackupFile(path.join(folder, file), folder, expectedHash);
+    return JSON.parse(bytes.toString("utf8"));
+  };
   if (power?.file !== "power-scheme.json" || !UUID_REGEX.test(power.guid) ||
-      (await read(power.file)).activeGuid !== power.guid) {
+      (await readItem(power.file, power.sha256)).activeGuid !== power.guid) {
     throw new Error("Plano de energia ausente ou inválido.");
   }
   for (const [category, label] of [["services", "serviços"], ["network", "rede"]]) {
     const file = category + "-snapshot.json";
     if (item(category)?.file !== file) throw new Error(`Dados de ${label} ausentes.`);
-    const rows = await read(file);
+    const rows = await readItem(file, item(category).sha256);
     if (!Array.isArray(rows) || !rows.length) throw new Error(`Dados de ${label} vazios ou inválidos.`);
   }
 }
 
-async function restoreFullBackup(backupFolder, options = {}) {
+async function restoreFullBackup(backupFolder, options = {}, context = productionSecurityContext) {
   const rootDir = options.customDir || getDefaultBackupDir();
   try {
     const folder = await assertRealPathInsideRoot(backupFolder, rootDir, false);
-    await checkFullRestore(folder);
+    await checkFullRestore(folder, context);
   } catch (err) {
     return { ok: false, results: [], error: `Restauração não iniciada. ${err.message}` };
   }
@@ -674,13 +1093,13 @@ async function restoreFullBackup(backupFolder, options = {}) {
   const results = [];
 
   for (const cat of categories) {
-    const res = await restoreBackupItem(backupFolder, cat, options);
+    const res = await restoreBackupItem(backupFolder, cat, options, context);
     results.push({ category: cat, ...res });
   }
 
   const allOk = results.every((r) => r.ok);
 
-  await writeAuditLog({
+  await context.auditLog({
     timestamp: new Date().toISOString(),
     type: "BACKUP_RESTORE_FULL",
     target: path.basename(backupFolder),
@@ -734,17 +1153,49 @@ async function openBackupFolder(folder, appInstance) {
   return { ok: true, path: targetDir };
 }
 
+function createBackupManagerForTests(overrides = {}) {
+  const native = overrides.nativeSecurity === true;
+  if (native && (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" ||
+      process.env.RAUL_TEST_NATIVE_BACKUP !== "1")) {
+    throw new Error("Validação criptográfica nativa reservada ao runner Windows isolado.");
+  }
+  const required = native ? ["execFileAsync"] :
+    ["execFileAsync", "signManifestBytes", "verifyManifestBytes", "prepareProtectedPath"];
+  if (required.some((name) => typeof overrides[name] !== "function")) {
+    throw new TypeError("O adaptador de teste do backup está incompleto.");
+  }
+  const context = Object.freeze({
+    authenticationAvailable: true,
+    protectedStaging: true,
+    execFileAsync: overrides.execFileAsync,
+    securityExecFileAsync: native ? execFileAsync : overrides.execFileAsync,
+    auditLog: async () => {},
+    signManifestBytes: native ? signManifestBytesWindows : overrides.signManifestBytes,
+    verifyManifestBytes: native ? verifyManifestBytesWindows : overrides.verifyManifestBytes,
+    prepareProtectedPath: native ? prepareProtectedWindowsPath : overrides.prepareProtectedPath,
+  });
+  return Object.freeze({
+    createFullBackup: (options = {}) => createFullBackup(options, context),
+    verifyBackupIntegrity: (folder) => verifyBackupIntegrity(folder, context),
+    listBackups: (customDir) => listBackups(customDir, context),
+    restoreBackupItem: (folder, category, options = {}) => restoreBackupItem(folder, category, options, context),
+    restoreFullBackup: (folder, options = {}) => restoreFullBackup(folder, options, context),
+  });
+}
+
 module.exports = {
   getDefaultBackupDir,
   assertInsideBackupRoot,
   createFullBackup,
   verifyBackupIntegrity,
+  validateRegistryExport,
   listBackups,
   restoreBackupItem,
   restoreFullBackup,
   deleteBackup,
   createSystemRestorePoint,
   openBackupFolder,
+  ...(process.versions.electron ? {} : { createBackupManagerForTests }),
   registerBackupHandlers: (ipcMain, appInstance) => {
     if (appInstance) electronAppRef = appInstance;
 
