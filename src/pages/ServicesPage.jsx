@@ -303,7 +303,7 @@ export default function ServicesPage() {
     return list;
   }, [services, search, activeFilter]);
 
-  if (loading || isScanning) return <TabLoading title="Escaneando serviços do Windows" message="Consultando o estado e a inicialização de cada serviço…"/>;
+  if (loading || isScanning) return <TabLoading heading="Serviços do Windows" title="Escaneando serviços do Windows" message="Consultando o estado e a inicialização de cada serviço…"/>;
   return (
     <div className="mx-auto max-w-[1500px] space-y-6 px-4 pb-20 pt-5 md:px-7 animate-fade-in">
       {/* Cabeçalho */}

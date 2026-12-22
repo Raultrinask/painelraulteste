@@ -90,7 +90,7 @@ export default function Benchmark() {
     } catch { if(mounted.current) say("Não foi possível iniciar a captura."); }
     finally {if(mounted.current) {setCapture(null);load();}}
   }
-  if ((!ready || !data) && !error) return <TabLoading fullHeight title="Preparando Benchmark FPS" message="Carregando histórico e motor PresentMon…"/>;
+  if ((!ready || !data) && !error) return <TabLoading fullHeight heading="Benchmark FPS" title="Preparando Benchmark FPS" message="Carregando histórico e motor PresentMon…"/>;
   return <div className="mx-auto w-full max-w-[1500px] space-y-4 p-4 pb-12 text-slate-300">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div><p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-violet-300"><Gauge size={15}/>PresentMon</p>

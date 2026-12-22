@@ -99,3 +99,33 @@ button.panel-scan-action.panel-scan-main {
   line-height: 1.6;
   color: var(--text-secondary);
 }
+
+/* Aba aberta enquanto o Windows ainda responde. */
+.tab-pending > p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.tab-pending > .tab-pending-detail {
+  margin-top: 0;
+  font-size: 12px;
+  opacity: .75;
+}
+
+.tab-pending-rows {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.tab-pending-rows > i {
+  height: 72px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 8%);
+  background: rgb(255 255 255 / 4%);
+}
+
+.tab-pending-rows > i:nth-child(4) { opacity: .6; }
+.tab-pending-rows > i:nth-child(5) { opacity: .3; }

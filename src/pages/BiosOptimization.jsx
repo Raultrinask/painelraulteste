@@ -285,32 +285,17 @@ export default function BiosOptimization() {
     window.print();
   };
 
-  if (!tabReady) {
+  if (!tabReady || (loading && !data)) {
     return (
       <TabLoading
         fullHeight
+        heading="Hardware e BIOS"
         title="Diagnosticando Hardware e BIOS"
         message="Lendo UEFI, Secure Boot, TPM, CPU e memória…"
       />
     );
   }
 
-
-  if (loading && !data) {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center p-12 text-[#A1A1B2] space-y-4">
-        <div className="w-10 h-10 rounded-2xl bg-[#7A6CEB]/10 border border-[#7A6CEB]/30 flex items-center justify-center text-[#8B7CFF] animate-spin">
-          <RefreshCw size={20} />
-        </div>
-        <div className="text-center">
-          <h2 className="text-base font-bold text-white">Lendo Hardware & BIOS...</h2>
-          <p className="text-xs text-[#696979] mt-1 max-w-sm">
-            Consultando SMBIOS, barramento PCIe, microcódigo e segurança de firmware deste computador.
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   if (!data && !loading) {
     return (

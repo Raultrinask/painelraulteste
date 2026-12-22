@@ -136,7 +136,7 @@ export default function Debloater() {
 
   const recommendedCount = categories["Recomendado"] || 0;
 
-  if (scanning) return <TabLoading title="Preparando Debloater" message="Analisando os aplicativos instalados…"/>;
+  if (scanning) return <TabLoading heading="Debloater" title="Preparando Debloater" message="Analisando os aplicativos instalados…"/>;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

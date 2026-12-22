@@ -257,10 +257,11 @@ export default function WindowsComponents() {
   );
   const missingCount = components.length - installedCount;
 
-  if (!tabReady) {
+  if (!tabReady || (isLoading && components.length === 0)) {
     return (
       <TabLoading
         fullHeight
+        heading="Componentes do Windows"
         title="Verificando Runtimes Windows"
         message="Analisando Visual C++, DirectX e .NET instalados…"
       />

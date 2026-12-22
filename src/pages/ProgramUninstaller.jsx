@@ -88,6 +88,7 @@ export default function ProgramUninstaller() {
     return (
       <TabLoading
         fullHeight
+        heading="Desinstalador de Programas"
         title="Carregando Desinstalador"
         message="Listando programas instalados e resíduos…"
       />

@@ -68,8 +68,9 @@ function setSplashStatus(text) {
   if (el) el.textContent = text;
 }
 
-// Tempo mínimo, contado desde a abertura, para a logo se montar por inteiro.
-const SPLASH_MIN = 1500;
+// Duração da tela de abertura, contada desde que ela aparece.
+const SPLASH_MIN = 3000;
+const SPLASH_MAX = 5000;
 function splashLeft() {
   if (document.documentElement.classList.contains("reduce-motion")) return 0;
   return Math.max(0, SPLASH_MIN - performance.now());
@@ -128,7 +129,7 @@ export default function App() {
     };
 
     const timeoutPromise = new Promise((resolve) => {
-      bootTimer.id = setTimeout(resolve, 6000);
+      bootTimer.id = setTimeout(resolve, Math.max(0, SPLASH_MAX - performance.now()));
     });
 
     Promise.race([runBootGate(), timeoutPromise]).finally(() => {

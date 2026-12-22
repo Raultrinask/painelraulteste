@@ -296,7 +296,7 @@ export default function Apps() {
   };
 
   if (loading) {
-    return <TabLoading title="Verificando Aplicativos" message="Medindo cache em disco e rotinas de inicialização..." />;
+    return <TabLoading heading="Apps" title="Verificando Aplicativos" message="Medindo cache em disco e rotinas de inicialização..." />;
   }
 
   return (

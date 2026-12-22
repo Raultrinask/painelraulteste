@@ -380,7 +380,7 @@ export default function SoftwareUpdater() {
     [apps]
   );
 
-  if(scanning) return <TabLoading title="Verificando atualizações" message="Consultando os aplicativos disponíveis pelo Winget…"/>;
+  if(scanning) return <TabLoading heading="Software Updater" title="Verificando atualizações" message="Consultando os aplicativos disponíveis pelo Winget…"/>;
   return (
     <div className="space-y-6">
       {/* Header */}
