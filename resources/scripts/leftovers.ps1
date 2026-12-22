@@ -14,6 +14,15 @@ $RunKeys = foreach ($root in $SoftwareRoots) { "$root\Microsoft\Windows\CurrentV
 $FirewallKey = 'HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules'
 $ServicesKey = 'HKLM\SYSTEM\CurrentControlSet\Services'
 
+function Get-RegistryBackupHash([string]$FilePath) {
+    $stream = [IO.File]::OpenRead($FilePath)
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+        finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
 function Open-Key([string]$Path, [bool]$Writable = $false) {
     $parts = $Path -split '\\', 2
     if (-not $HiveNames.ContainsKey($parts[0].ToUpper())) { throw "Caminho de registro inválido: $Path" }
@@ -178,7 +187,7 @@ if ($Action -eq 'Remove') {
                 $key.Dispose()
                 $file = Join-Path $backupDir "$index.reg"
                 if ((Invoke-Reg @('export', $path, $file, '/y', '/reg:64')) -ne 0 -or -not (Test-Path -LiteralPath $file)) { throw 'Não foi possível copiar a chave antes de remover.' }
-                $entry = [PSCustomObject]@{ kind = 'key'; path = $path; file = "$index.reg"; hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
+                $entry = [PSCustomObject]@{ kind = 'key'; path = $path; file = "$index.reg"; hash = (Get-RegistryBackupHash $file) }
             } elseif ($item.kind -eq 'value') {
                 if ($path -ne $FirewallKey -and $path -notin $RunKeys) { throw 'Valor protegido.' }
                 $name = [string]$item.name
@@ -221,7 +230,7 @@ foreach ($entry in @(Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 
         if ($entry.kind -eq 'key') {
             if (-not (Test-RemovableKey $entry.path) -or $entry.file -notmatch '^\d+\.reg$') { throw 'Cópia inválida.' }
             $file = Join-Path $backupDir $entry.file
-            if (!$entry.hash -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.hash) { throw 'Cópia alterada ou antiga.' }
+            if (!$entry.hash -or (Get-RegistryBackupHash $file) -ne $entry.hash) { throw 'Cópia alterada ou antiga.' }
             # O arquivo só pode conter a chave registrada no manifesto.
             $full = ($entry.path -replace '^HKLM\\', 'HKEY_LOCAL_MACHINE\') -replace '^HKCU\\', 'HKEY_CURRENT_USER\'
             foreach ($line in [IO.File]::ReadAllLines($file)) {

@@ -13,11 +13,7 @@ const { getPowerShellPath, runElevatedNetworkScript } = require("./_powershell.c
 
 const execFileAsync = util.promisify(execFile);
 
-let checkEntitlement = null;
-try {
-  const entMod = require("./entitlements.cjs");
-  checkEntitlement = entMod.checkEntitlement;
-} catch (_) {}
+const { checkEntitlement } = require("./entitlements.cjs");
 
 const QOS_EXE_REGEX = /^[a-zA-Z0-9._-]{1,64}\.exe$/i;
 const SAFE_KEYWORD_REGEX = /^[a-zA-Z0-9_*.-]{1,64}$/;
@@ -361,7 +357,7 @@ async function queryOptimizerStatus(requestedIfIndex, app) {
     $qosSupported = $true
     $qosPolicies = @()
     try {
-      $qosPolicies = @(Get-NetQosPolicy -Name "RaulOpt_QoS_*" -ErrorAction Stop | ForEach-Object {
+      $qosPolicies = @(Get-NetQosPolicy -ErrorAction Stop | Where-Object { $_.Name -like "RaulOpt_QoS_*" } | ForEach-Object {
         [PSCustomObject]@{
           name = [string]$_.Name
           appPath = [string]$_.AppPathNameMatchCondition
@@ -369,10 +365,7 @@ async function queryOptimizerStatus(requestedIfIndex, app) {
         }
       })
     } catch {
-      $errMsg = $_.Exception.Message
-      if ($errMsg -match 'not recognized|não é reconhecido|Invalid class|NotSupported|0x80041010') {
-        $qosSupported = $false
-      }
+      $qosSupported = $false
       $qosPolicies = @()
     }
 
@@ -427,6 +420,8 @@ async function queryOptimizerStatus(requestedIfIndex, app) {
 // APLICAÇÃO E REVERSÃO SEGURA DE OTIMIZAÇÕES
 // ============================================================
 
+const REMOVE_PANEL_QOS = "Get-NetQosPolicy -ErrorAction Stop | Where-Object { $_.Name -like 'RaulOpt_QoS_*' } | Remove-NetQosPolicy -Confirm:$false -ErrorAction Stop";
+
 function confirmNetworkState(status, expected) {
   if (!status.ok || status.ifIndex !== expected.ifIndex || status.adapterName !== expected.adapterName)
     throw new Error("Adaptador não confirmado. Cópia original preservada.");
@@ -441,7 +436,7 @@ function confirmNetworkState(status, expected) {
     if (!actual || (expected.disableNic ? !actual.isDisabled :
       prop.registryValue != null ? actual.registryValue !== prop.registryValue : actual.displayValue !== prop.displayValue)) failed.push(prop.key);
   }
-  if (expected.qos && (status.qosPolicies.length !== expected.qos.length ||
+  if (expected.qos && (!status.qosSupported || status.qosPolicies.length !== expected.qos.length ||
       expected.qos.some(exe => !status.qosPolicies.some(p => p.appPath?.toLowerCase() === exe.toLowerCase() && p.dscp === 46)))) failed.push("QoS");
   if (failed.length) throw new Error("Alterações não confirmadas: " + failed.join(", ") + ". Cópia original preservada.");
 }
@@ -469,10 +464,13 @@ async function applyOptimizerChanges(payload, app) {
   const baseDir = getBaseUserDataDir(app);
   if (currentStatus.ifIndex !== ifIndex || !currentStatus.adapterName ||
       (applyMtu && !Number.isInteger(currentStatus.mtu))) return { ok: false, error: "Estado original incompleto." };
+  const previous = readSnapshot(baseDir, ifIndex);
   if (fs.existsSync(getSnapshotPath(baseDir, ifIndex))) {
-    const previous = readSnapshot(baseDir, ifIndex);
     if (previous?.ifIndex !== ifIndex || previous.adapterName !== currentStatus.adapterName || previous.version !== 1)
       return { ok: false, error: "Cópia original inválida ou de outro adaptador." };
+  }
+  if (applyQos && (!currentStatus.qosSupported || (previous?.qosPolicies ?? currentStatus.qosPolicies).length)) {
+    return { ok: false, error: "QoS indisponível ou com políticas anteriores. Nenhuma política foi substituída." };
   }
   const snapRes = saveBaselineSnapshot(baseDir, ifIndex, {
     adapterName: currentStatus.adapterName,
@@ -480,8 +478,14 @@ async function applyOptimizerChanges(payload, app) {
     mtu: currentStatus.mtu,
     nicProperties: currentStatus.nicProperties,
     qosPolicies: currentStatus.qosPolicies,
+    changedQos: applyQos,
   });
 
+  if (previous && applyQos && !previous.changedQos) {
+    const tmp = snapRes.path + "." + require("node:crypto").randomUUID() + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify({ ...previous, changedQos: true }), { flag: "wx" });
+    fs.renameSync(tmp, snapRes.path);
+  }
   const commands = [
     "$ErrorActionPreference = 'Stop'",
     `$adapter = Get-NetAdapter -InterfaceIndex ${ifIndex} -ErrorAction Stop`,
@@ -524,7 +528,7 @@ async function applyOptimizerChanges(payload, app) {
   if (applyQos) {
     commands.push(
       "try {",
-      "  Get-NetQosPolicy -Name 'RaulOpt_QoS_*' -ErrorAction SilentlyContinue | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue"
+      REMOVE_PANEL_QOS
     );
     for (const exe of qosExecutables) {
       const safeName = exe.replace(/\.exe$/i, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "App";
@@ -655,18 +659,15 @@ async function revertOptimizerChanges(payload = {}, app) {
     );
   }
 
-  // Remove políticas QoS criadas pelo otimizador
-  commands.push(
-    "try {",
-    "  Get-NetQosPolicy -Name 'RaulOpt_QoS_*' -ErrorAction SilentlyContinue | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue",
-    "} catch {}",
-    "[PSCustomObject]@{ ok = $true } | ConvertTo-Json -Compress"
-  );
+  const clearQos = snapshot.changedQos === true ||
+    (snapshot.changedQos == null && !snapshot.qosPolicies?.length && current.qosPolicies.length > 0);
+  if (clearQos) commands.push(REMOVE_PANEL_QOS);
+  commands.push("[PSCustomObject]@{ ok = $true } | ConvertTo-Json -Compress");
 
   try {
     await runNetworkChanges(commands);
     const updatedStatus = await queryOptimizerStatus(ifIndex, app);
-    confirmNetworkState(updatedStatus, { ...snapshot, qos: [] });
+    confirmNetworkState(updatedStatus, { ...snapshot, qos: clearQos ? [] : null });
     fs.unlinkSync(getSnapshotPath(baseDir, ifIndex));
     return { ...updatedStatus, reverted: true, hasSnapshot: false, snapshotDate: null };
   } catch (err) {
@@ -706,18 +707,13 @@ function registerNetworkOptimizerHandlers(ipcMain, app) {
 
   // 2. Aplicação de Otimizações Reais com Baseline Snapshot (VIP)
   ipcMain.handle("network:optimizer-apply", async (_event, payload = {}) => {
-    if (checkEntitlement) {
-      const ent = checkEntitlement("network.smart_routing", resolvedApp);
-      if (!ent.allowed) {
-        return {
-          ok: false,
-          status: 0,
-          vipRequired: true,
-          entitlement: "network.smart_routing",
-          error: ent.message || "O Otimizador Avançado de Rede é exclusivo para assinantes VIP.",
-          benefit: ent.benefit,
-        };
-      }
+    const ent = checkEntitlement("network.smart_routing", resolvedApp);
+    if (ent?.allowed !== true) {
+      return {
+        ok: false, status: 0, vipRequired: true, entitlement: "network.smart_routing",
+        error: ent?.message || "O Otimizador Avançado de Rede é exclusivo para assinantes VIP.",
+        benefit: ent?.benefit,
+      };
     }
     return exclusive(applyOptimizerChanges, payload);
   });

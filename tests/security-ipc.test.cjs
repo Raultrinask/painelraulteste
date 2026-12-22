@@ -304,9 +304,9 @@ test("Rede exige confirmação de adaptador, MTU, TCP, NIC e QoS", () => {
   const { confirmNetworkState } = require("../src/electron/handlers/networkOptimizer.cjs");
   const expected = { ifIndex: 3, adapterName: "LAN", mtu: 1500, tcp: { rss: "enabled" },
     nicProperties: [{ key: "eee", supported: true, registryValue: "0" }], qos: ["game.exe"] };
-  const status = { ...expected, ok: true, qosPolicies: [{ appPath: "game.exe", dscp: 46 }] };
+  const status = { ...expected, ok: true, qosSupported: true, qosPolicies: [{ appPath: "game.exe", dscp: 46 }] };
   confirmNetworkState(status, expected);
-  for (const patch of [{ ok: false }, { adapterName: "VPN" }, { mtu: 1492 }, { tcp: {} }, { nicProperties: [] }, { qosPolicies: [] }]) {
+  for (const patch of [{ ok: false }, { adapterName: "VPN" }, { mtu: 1492 }, { tcp: {} }, { nicProperties: [] }, { qosSupported: false }, { qosPolicies: [] }]) {
     assert.throws(() => confirmNetworkState({ ...status, ...patch }, expected), /preservada/);
   }
 });
@@ -315,8 +315,11 @@ test("Windows: caminho do PowerShell independe do ambiente herdado", { skip: pro
   const modulePath = require.resolve("../src/electron/handlers/_powershell.cjs");
   const trusted = require(modulePath).getPowerShellPath();
   const actual = require("node:child_process").execFileSync(process.execPath,
-    ["-e", "process.stdout.write(require(process.argv[1]).getPowerShellPath())", modulePath],
-    { encoding: "utf8", env: { ...process.env, SystemRoot: "C:\\invalido", WINDIR: "C:\\invalido", PATH: "" } });
+    ["-e", `
+      process.env.SystemRoot = process.env.WINDIR = "C:\\\\invalido";
+      process.env.PATH = "";
+      process.stdout.write(require(process.argv[1]).getPowerShellPath());
+    `, modulePath], { encoding: "utf8" });
   assert.equal(actual, trusted);
   assert.ok(require("node:path").isAbsolute(actual));
 });

@@ -119,7 +119,7 @@ Requisitos: Windows 10 ou 11, 64 bits.
 
 ## 🔄 Atualização
 
-Clique no ícone de **nuvem** no topo do painel. A aba **Atualização do painel** compara a sua versão com a última publicada aqui, exige um SHA-256 válido publicado pelo GitHub, baixa o instalador, confere a integridade no download e novamente antes de abrir a instalação. Suas configurações e backups continuam.
+Clique no ícone de **nuvem** para consultar a última versão. Se o painel estiver sem assinatura válida, use o link para a página oficial. A instalação automática exige SHA-256 publicado pelo GitHub e assinaturas válidas com o mesmo certificado no painel e no instalador.
 
 <br>
 

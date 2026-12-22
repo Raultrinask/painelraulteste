@@ -209,7 +209,7 @@ export default function PanelUpdate() {
               {latest?.installer?.verified && (
                 <span className="text-[10.5px] text-[var(--text-muted)] flex items-center gap-1.5">
                   <ShieldCheck size={12} />
-                  Integridade conferida por SHA-256
+                  {downloaded ? "Integridade conferida por SHA-256" : "SHA-256 publicado"}
                 </span>
               )}
             </div>
