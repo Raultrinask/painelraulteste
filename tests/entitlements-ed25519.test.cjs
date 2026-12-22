@@ -245,3 +245,24 @@ test("resposta positiva sem benefícios assinados mantém feedback em validaçã
   assert.equal(result.approved, false);
   assert.equal(result.isUnlocked, false);
 });
+
+test("resposta de sincronização após logout não restaura a sessão", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-logout-"));
+  const app = { getPath: () => dir };
+  t.after(() => { clearSecureSession(app); fs.rmSync(dir, { recursive: true, force: true }); });
+  const auth = require("../src/electron/handlers/authDesktop.cjs");
+  activateSession(app, "before");
+  let requested = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith("/pull-latest")) {
+      requested = true;
+      await auth.logout(app);
+      return Response.json({ ok: true, sessionToken: "late", user: { id: "before" } });
+    }
+    return Response.json({ ok: true });
+  });
+  const result = await auth.pullLatestLogin(app);
+  assert.equal(requested, true);
+  assert.equal(result.ok, false);
+  assert.equal(readSecureSession(app), null);
+});

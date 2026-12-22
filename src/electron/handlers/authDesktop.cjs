@@ -31,6 +31,7 @@ const FETCH_TIMEOUT_MS = 8000;
 
 let activeServer = null;
 let pendingLogin = null;
+let loginGeneration = 0;
 let activePollTimer = null;
 const volatileSessions = new Map();
 let embeddedBackendServer = null;
@@ -337,6 +338,7 @@ function applyAuthSuccess(app, getWin, data) {
 }
 
 function cancelWebLogin() {
+  loginGeneration++;
   if (activePollTimer) {
     clearTimeout(activePollTimer);
     activePollTimer = null;
@@ -359,6 +361,7 @@ function cancelWebLogin() {
 
 async function startWebLogin(app, getWin) {
   cancelWebLogin();
+  const generation = loginGeneration;
 
   const port = await findFreePort();
   const state = crypto.randomBytes(16).toString("hex");
@@ -390,6 +393,7 @@ async function startWebLogin(app, getWin) {
     }
   } catch (_) {}
 
+  if (generation !== loginGeneration) throw new Error("Autenticação cancelada.");
   if (!deviceCode || !verifyUrl) {
     throw new Error(`Servidor de autenticação indisponível em ${PORTAL_URL_API}. Verifique se o backend está ativo.`);
   }
@@ -472,7 +476,7 @@ async function startWebLogin(app, getWin) {
             pollIntervalMs = 3000;
             nextDelay = pollIntervalMs;
             const pollData = await pollRes.json().catch(() => ({}));
-            if (pollData && (pollData.status === "AUTHORIZED" || pollData.success) && (pollData.sessionToken || pollData.session_token)) {
+            if (!isFinished && pollRes.ok && pollData && (pollData.status === "AUTHORIZED" || pollData.success) && (pollData.sessionToken || pollData.session_token)) {
               finishSuccess(applyAuthSuccess(app, getWin, pollData));
               return;
             }
@@ -537,27 +541,28 @@ async function startWebLogin(app, getWin) {
       }
     });
 
-    server.listen(port, "127.0.0.1", () => {
-      activeServer = server;
-      pendingLogin = {
-        deviceCode,
-        state,
-        codeVerifier,
-        hwid,
-        machineName,
-        port,
-        timeout,
-        onCancel: () => {
-          if (!isFinished) {
-            isFinished = true;
-            reject(new Error("Autenticação cancelada."));
-          }
-        },
-        exchangeAndFinish: runTokenExchangeOnce,
-        resolve: finishSuccess,
-        reject: finishError,
-      };
+    activeServer = server;
+    pendingLogin = {
+      deviceCode,
+      state,
+      codeVerifier,
+      hwid,
+      machineName,
+      port,
+      timeout,
+      onCancel: () => {
+        if (!isFinished) {
+          isFinished = true;
+          reject(new Error("Autenticação cancelada."));
+        }
+      },
+      exchangeAndFinish: runTokenExchangeOnce,
+      resolve: finishSuccess,
+      reject: finishError,
+    };
 
+    server.listen(port, "127.0.0.1", () => {
+      if (isFinished) return server.close();
       if (isAllowedAuthExternalUrl(verifyUrl)) {
         shell.openExternal(verifyUrl).catch(() => {});
       }
@@ -595,6 +600,7 @@ async function handleDeepLink(app, getWin, urlString) {
 }
 
 async function completeTokenExchange(app, getWin, code, codeVerifier, hwid, machineName) {
+  const generation = loginGeneration;
   const response = await fetch(`${PORTAL_URL_API}/api/auth/device-poll`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -605,6 +611,7 @@ async function completeTokenExchange(app, getWin, code, codeVerifier, hwid, mach
   const data = await response.json().catch(() => ({}));
   const token = data.sessionToken || data.session_token;
 
+  if (generation !== loginGeneration) throw new Error("Autenticação cancelada.");
   if (!response.ok || !token) {
     throw new Error(data.error || "Falha na validação do token com o backend.");
   }
@@ -669,6 +676,7 @@ async function validateStoredSession(app, getWin) {
 }
 
 async function pullLatestLogin(app, getWin) {
+  const generation = loginGeneration;
   const hwid = getMachineHWID();
   const machineName = os.hostname();
   const session = readSecureSession(app);
@@ -676,6 +684,7 @@ async function pullLatestLogin(app, getWin) {
   await ensureLocalBackendRunning(app);
 
   try {
+    if (generation !== loginGeneration) return { ok: false, error: "Autenticação cancelada." };
     const reqHeaders = { "Content-Type": "application/json" };
     if (session?.sessionToken) {
       reqHeaders.Authorization = `Bearer ${session.sessionToken}`;
@@ -694,6 +703,9 @@ async function pullLatestLogin(app, getWin) {
     });
     const data = await res.json().catch(() => ({}));
     const token = data.sessionToken || data.session_token;
+    if (generation !== loginGeneration || readSecureSession(app)?.sessionToken !== session?.sessionToken) {
+      return { ok: false, error: "A sessão mudou durante a sincronização." };
+    }
     if (res.ok && data.ok && token) {
       const result = applyAuthSuccess(app, getWin, data);
       cancelWebLogin();
@@ -710,6 +722,7 @@ async function refreshPermissions(app, getWin) {
 }
 
 async function logout(app, getWin) {
+  cancelWebLogin();
   const session = readSecureSession(app);
 
   // Limpa credenciais e cache VIP localmente de imediato (nunca trava esperando rede)
