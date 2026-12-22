@@ -186,7 +186,13 @@ ipcMain.handle = (channel, listener) => {
     return;
   }
   registeredChannels.add(channel);
-  originalHandle(channel, listener);
+  originalHandle(channel, (event, ...args) => {
+    const sender = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
+    if (!uiLoader.trustedSender(event, sender, path.join(__dirname, "../../dist"), isDev)) {
+      throw new Error("Origem IPC não autorizada.");
+    }
+    return listener(event, ...args);
+  });
 };
 
 function safeHandle(channel, handler) {

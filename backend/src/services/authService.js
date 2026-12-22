@@ -3,7 +3,7 @@
 // backend/src/services/authService.js
 //
 // - Device codes de 8 bytes com consumo único (status USED após coleta)
-// - Validação PKCE opcional quando code_challenge é registrado
+// - Validação PKCE S256 obrigatória para pareamento
 // - Suporte a troca oficial de authorization code OAuth2 do Discord
 // - Deep link unificado: rauloptimizer://auth?code=...
 // ============================================================
@@ -34,6 +34,20 @@ function computeS256Challenge(verifier) {
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=/g, "");
+}
+
+function isValidS256Challenge(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) &&
+    Buffer.from(value, "base64url").toString("base64url") === value;
+}
+
+function isValidCodeVerifier(value) {
+  return typeof value === "string" && /^[A-Za-z0-9._~-]{43,128}$/.test(value);
+}
+
+function validDeviceField(value, max) {
+  return typeof value === "string" && value.trim().length > 0 &&
+    value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
 }
 
 function getDiscordOAuthConfig(options = {}) {
@@ -163,8 +177,15 @@ class AuthService {
     return user;
   }
 
-  requestDeviceCode({ deviceName = "Desktop Windows", machineGuid = null, codeChallenge = null, state = null, redirectPort = null }) {
+  requestDeviceCode({ clientIp, deviceName = "Desktop Windows", machineGuid = null, codeChallenge = null, state = null, redirectPort = null }) {
+    if (!isValidS256Challenge(codeChallenge) || !validDeviceField(deviceName, 128) ||
+        (machineGuid !== null && !validDeviceField(machineGuid, 128)) ||
+        (state !== null && (typeof state !== "string" || !/^[A-Za-z0-9._~-]{1,128}$/.test(state))) ||
+        (redirectPort !== null && (!Number.isInteger(redirectPort) || redirectPort < 1024 || redirectPort > 65535))) {
+      throw Object.assign(new Error("Dados de pareamento inválidos; PKCE S256 obrigatório."), { code: "INVALID_DEVICE_REQUEST" });
+    }
     const record = this.db.createDeviceAuthorization({
+      clientIp,
       device_name: deviceName,
       machine_guid: machineGuid,
       codeChallenge,
@@ -195,8 +216,12 @@ class AuthService {
     };
   }
 
-  confirmDeviceCode(code, userId) {
-    return this.db.authorizeDevice(code, userId);
+  confirmDeviceCode(code, userId, options) {
+    const record = this.db.getDeviceAuthorization(code);
+    if (!record || !isValidS256Challenge(record.code_challenge)) {
+      return { ok: false, error: "Pareamento inválido. Inicie o login novamente no aplicativo." };
+    }
+    return this.db.authorizeDevice(code, userId, options);
   }
 
   pollDeviceCode(code, codeVerifier = null) {
@@ -206,11 +231,9 @@ class AuthService {
     }
 
     if (record.status === "AUTHORIZED") {
-      if (record.code_challenge) {
-        const expectedChallenge = computeS256Challenge(codeVerifier);
-        if (!codeVerifier || expectedChallenge !== record.code_challenge) {
-          return { status: "INVALID_PKCE", error: "Falha na verificação PKCE do código." };
-        }
+      if (!isValidS256Challenge(record.code_challenge) || !isValidCodeVerifier(codeVerifier) ||
+          !crypto.timingSafeEqual(Buffer.from(computeS256Challenge(codeVerifier)), Buffer.from(record.code_challenge))) {
+        return { status: "INVALID_PKCE", error: "Falha na verificação PKCE do código." };
       }
 
       const consumed = this.db.consumeAuthorizedDeviceCode(code);

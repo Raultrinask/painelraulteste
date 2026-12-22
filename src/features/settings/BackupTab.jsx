@@ -54,7 +54,7 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
             <span>Backups do Sistema & Snapshots</span>
           </h3>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            Backups integrais com validação SHA-256 gravados na pasta protegida do aplicativo.
+            Backups integrais com manifesto assinado e validação SHA-256 antes da restauração.
           </p>
         </div>
 
@@ -94,12 +94,17 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
                         bk.integrity?.valid ? "bg-emerald-500/15 text-emerald-400" : "bg-rose-500/15 text-rose-400"
                       }`}
                     >
-                      {bk.integrity?.valid ? "SHA-256 Válido" : "Integridade Pendente"}
+                      {bk.integrity?.valid ? "Assinatura e SHA-256 válidas" : "Backup não autenticado"}
                     </span>
                   </div>
                   <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5">
                     Criado em: {new Date(bk.timestamp).toLocaleString("pt-BR")} · Versão v{bk.panelVersion}
                   </span>
+                  {!bk.integrity?.valid && (
+                    <span className="text-[11px] text-amber-300 block mt-1">
+                      Mantido para consulta. Crie um novo backup autenticado antes de excluir esta cópia antiga.
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -119,7 +124,8 @@ export default function BackupTab({ backups, isLoadingBackups, onRefresh, onCrea
                       setRestoreFeedback(null);
                       setConfirmRestoreBackup(bk);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    disabled={!bk.integrity?.valid}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <RotateCcw size={12} />
                     <span>Restaurar</span>

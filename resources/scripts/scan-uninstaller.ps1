@@ -14,9 +14,13 @@ function ConvertTo-SafeJsonText {
 
 $RegistryPaths = @(
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
-    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
 )
+# Nunca execute comandos do perfil com privilégios de administrador.
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal -and !$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $RegistryPaths += "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+}
 
 foreach ($Path in $RegistryPaths) {
     $Keys = Get-ItemProperty $Path -ErrorAction SilentlyContinue

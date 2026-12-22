@@ -10,7 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const { Database } = require("../backend/src/db/database.js");
-const { AuthService } = require("../backend/src/services/authService.js");
+const { AuthService, computeS256Challenge } = require("../backend/src/services/authService.js");
 const { PaymentService } = require("../backend/src/services/paymentService.js");
 const { CommunityService, SUPREMACY_GUILD_ID, FEEDBACK_CHANNEL_ID } = require("../backend/src/services/communityService.js");
 const { EntitlementsService, GLOBAL_ENTITLEMENT_CATALOG } = require("../backend/src/services/entitlementsService.js");
@@ -18,9 +18,10 @@ const {
   canonicalizeEntitlementPayload,
   checkEntitlement,
   getAllEntitlements,
-  saveVerifiedEntitlements,
+  saveVerifiedEntitlements: saveVerifiedEntitlementsRaw,
   clearEntitlementsCache,
 } = require("../src/electron/handlers/entitlements.cjs");
+const { saveSecureSession, clearSecureSession } = require("../src/electron/handlers/authDesktop.cjs");
 
 const WEBHOOK_SECRET = "test-webhook-secret-raul-2026";
 const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519", {
@@ -53,6 +54,11 @@ const entitlementsService = new EntitlementsService(db, { privateKeyPem: private
 const mockApp = {
   getPath: () => TEST_DIR,
 };
+
+function saveVerifiedEntitlements(bundle, app, publicKey) {
+  saveSecureSession(app, { sessionToken: `commercial-${bundle.userId}`, user: { id: bundle.userId } });
+  return saveVerifiedEntitlementsRaw(bundle, app, publicKey);
+}
 
 function signWebhookPayload(payloadObj) {
   const rawBody = Buffer.from(JSON.stringify(payloadObj), "utf8");
@@ -97,6 +103,7 @@ async function runAll() {
     let userFree = null;
     let userVip = null;
     let deviceCode = null;
+    const deviceVerifier = crypto.randomBytes(32).toString("hex");
     let sessionToken = null;
 
     // CENÁRIO 1: Novo Usuário FREE
@@ -132,7 +139,7 @@ async function runAll() {
 
     // CENÁRIO 3: Primeira Abertura do Aplicativo Desktop
     await runScenario(3, "Primeira abertura do app e geração de device code", () => {
-      const req = authService.requestDeviceCode({ deviceName: "PC-TEST-01", machineGuid: "guid-1234" });
+      const req = authService.requestDeviceCode({ deviceName: "PC-TEST-01", machineGuid: "guid-1234", codeChallenge: computeS256Challenge(deviceVerifier) });
       assert.ok(req.code);
       assert.match(req.code, /^[A-F0-9]{16}$/i);
       assert.ok(req.deepLink.startsWith("rauloptimizer://auth?code="));
@@ -145,13 +152,13 @@ async function runAll() {
       assert.strictEqual(authRes.ok, true);
       assert.ok(authRes.sessionToken);
 
-      const pollRes = authService.pollDeviceCode(deviceCode);
+      const pollRes = authService.pollDeviceCode(deviceCode, deviceVerifier);
       assert.strictEqual(pollRes.status, "AUTHORIZED");
       assert.strictEqual(pollRes.sessionToken, authRes.sessionToken);
       sessionToken = authRes.sessionToken;
 
       // Consumo único: segunda coleta deve retornar USED
-      const replayRes = authService.pollDeviceCode(deviceCode);
+      const replayRes = authService.pollDeviceCode(deviceCode, deviceVerifier);
       assert.strictEqual(replayRes.status, "USED");
 
       const sessionValidation = authService.validateSession(sessionToken);
@@ -424,6 +431,7 @@ async function runAll() {
     console.log(`RESULTADO DA HOMOLOGAÇÃO: ${passedCount}/${totalScenarios} CENÁRIOS APROVADOS`);
     console.log("============================================================\n");
   } finally {
+    clearSecureSession(mockApp);
     if (prevPubKey === undefined) delete process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY;
     else process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = prevPubKey;
     if (prevPrivKey === undefined) delete process.env.ENTITLEMENTS_PRIVATE_KEY;

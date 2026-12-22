@@ -16,7 +16,7 @@ test("abertura e abas usam as mesmas letras da logo",async()=>{
   assert.equal(MARK_HTML.match(/rl-tri/g).length,1);
   assert.equal(BAR_HTML.match(/<i /g).length,12);
   assert.match(read("index.html"),/<!--raul-mark-->/);
-  assert.match(read("vite.config.cjs"),/replace\('<!--raul-mark-->'/);
+  assert.match(read("vite.config.mjs"),/replace\('<!--raul-mark-->'/);
   assert.match(read("src/components/TabLoading.jsx"),/MARK_HTML/);
 });
 test("o movimento usa só transform e opacity e respeita a opção do painel",()=>{

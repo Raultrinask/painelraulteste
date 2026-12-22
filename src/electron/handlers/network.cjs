@@ -4,10 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const net = require("net");
-const crypto = require("crypto");
 const { Resolver } = require("dns").promises;
 const execPromise = util.promisify(execFile);
-const { getPowerShellPath } = require("./_powershell.cjs");
+const { getPowerShellPath, runElevatedNetworkScript } = require("./_powershell.cjs");
 
 let checkEntitlement = null;
 try {
@@ -176,10 +175,6 @@ function writeDnsAuditLog(entry, app) {
   }
 }
 
-function escapePsSingleQuoted(str) {
-  return String(str || "").replace(/'/g, "''");
-}
-
 // Execução segura de scripts PowerShell com elevação sob demanda (Verb RunAs)
 async function executePowerShellScriptSafe(psScript) {
   try {
@@ -196,42 +191,7 @@ async function executePowerShellScriptSafe(psScript) {
       throw directErr;
     }
 
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-dns-"));
-    const nonce = crypto.randomBytes(8).toString("hex");
-    const tmpScript = path.join(tmpDir, `run_${nonce}.ps1`);
-    const tmpOut = path.join(tmpDir, `out_${nonce}.txt`);
-    const safeOut = escapePsSingleQuoted(tmpOut);
-    const safeErrOut = escapePsSingleQuoted(`${tmpOut}.err`);
-
-    const wrappedScript = `$ErrorActionPreference = 'Stop'\ntry {\n  $out = & {\n${psScript}\n  }\n  Set-Content -Path '${safeOut}' -Value $out -Encoding utf8\n} catch {\n  Set-Content -Path '${safeErrOut}' -Value $_.Exception.Message -Encoding utf8\n  throw\n}`;
-    fs.writeFileSync(tmpScript, wrappedScript, "utf8");
-
-    try {
-      const psExe = escapePsSingleQuoted(getPowerShellPath());
-      const safeScript = escapePsSingleQuoted(tmpScript);
-      const launcherPs = `Start-Process -FilePath '${psExe}' -ArgumentList @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','${safeScript}') -Verb RunAs -Wait`;
-      const encodedLauncher = Buffer.from(launcherPs, "utf16le").toString("base64");
-
-      await execPromise(
-        getPowerShellPath(),
-        ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedLauncher],
-        { windowsHide: true, timeout: 15000 }
-      );
-
-      if (fs.existsSync(tmpOut)) {
-        const outData = fs.readFileSync(tmpOut, "utf8");
-        return outData;
-      }
-      if (fs.existsSync(`${tmpOut}.err`)) {
-        const errData = fs.readFileSync(`${tmpOut}.err`, "utf8");
-        throw new Error(errData || "Falha na execução privilegiada do PowerShell.");
-      }
-      throw directErr;
-    } finally {
-      try {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      } catch (_) {}
-    }
+    return runElevatedNetworkScript(psScript, 15000);
   }
 }
 

@@ -1,4 +1,5 @@
-﻿[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+﻿param([string]$UpgradeId = "")
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -100,7 +101,24 @@ function Parse-WingetTable {
   return $items.ToArray()
 }
 
-$winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+# Use somente o pacote oficial instalado pelo Windows, sem consultar o PATH.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
+$pkg = Get-AppxPackage -Name Microsoft.DesktopAppInstaller -ErrorAction SilentlyContinue |
+  Where-Object { $_.PackageFamilyName -eq 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe' -and $_.Status -eq 'Ok' } |
+  Select-Object -First 1
+$winget = $null
+if ($pkg -and $pkg.InstallLocation) {
+  $candidate = Join-Path $pkg.InstallLocation 'winget.exe'
+  $signature = Get-AuthenticodeSignature -LiteralPath $candidate -ErrorAction SilentlyContinue
+  if ($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match '(^|, )O=Microsoft Corporation(,|$)') {
+    $winget = $candidate
+  }
+}
+if ($UpgradeId) {
+  if (!$winget -or $UpgradeId -notmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$') { throw 'Winget ou pacote inválido.' }
+  & $winget upgrade --id $UpgradeId --exact --source winget --silent --accept-source-agreements --accept-package-agreements
+  exit $LASTEXITCODE
+}
 if (-not $winget) {
   [PSCustomObject]@{ ok=$false; wingetAvailable=$false; error='Windows Package Manager (winget) não está disponível.'; items=@(); scannedAt=(Get-Date).ToString('o') } | ConvertTo-Json -Compress -Depth 8
   exit 0
@@ -108,7 +126,7 @@ if (-not $winget) {
 
 try {
   $env:NO_COLOR = '1'
-  $output = @(& winget.exe list --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { [string]$_ })
+  $output = @(& $winget list --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { [string]$_ })
   $items = Parse-WingetTable -Lines $output
   [PSCustomObject]@{
     ok = $true

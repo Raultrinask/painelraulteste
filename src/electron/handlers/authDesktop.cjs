@@ -16,15 +16,24 @@ const crypto = require("crypto");
 const os = require("os");
 const path = require("path");
 const fs = require("fs");
-const { shell, safeStorage, app: electronAppRef } = require("electron");
+// In Electron the real storage API is required. Plain Node may load a test double
+// or run before npm ci, when the native Electron package is unavailable.
+let electron = {};
+try {
+  electron = require("electron");
+} catch (err) {
+  if (process.versions.electron) throw err;
+}
+const { shell, safeStorage, app: electronAppRef } = electron;
 
 const { API_URL: PORTAL_URL_API, SITE_URL: PORTAL_URL_SITE } = require("./_serverUrl.cjs");
 const FETCH_TIMEOUT_MS = 8000;
 
 let activeServer = null;
 let pendingLogin = null;
+let loginGeneration = 0;
 let activePollTimer = null;
-let inMemorySession = null;
+const volatileSessions = new Map();
 let embeddedBackendServer = null;
 let startingBackendPromise = null;
 
@@ -197,15 +206,16 @@ function isAllowedAuthExternalUrl(rawUrl) {
 }
 
 function saveSecureSession(app, sessionData) {
-  inMemorySession = sessionData;
+  const filePath = getAuthSessionFilePath(app);
+  volatileSessions.set(filePath, sessionData);
   try {
-    const filePath = getAuthSessionFilePath(app);
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
     if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
       const encrypted = safeStorage.encryptString(JSON.stringify(sessionData));
       fs.writeFileSync(filePath, encrypted);
+      volatileSessions.delete(filePath);
     } else {
       console.warn("[AuthDesktop] safeStorage indisponível; sessão mantida apenas em memória (sem gravação em texto claro).");
     }
@@ -218,34 +228,40 @@ function saveSecureSession(app, sessionData) {
   } catch (err) {
     console.warn("[AuthDesktop] Falha ao persistir sessão segura:", err?.message || err);
   }
+  if (volatileSessions.has(filePath)) {
+    try { fs.rmSync(filePath, { force: true }); } catch (_) {}
+  }
 }
 
 function readSecureSession(app) {
   try {
     const filePath = getAuthSessionFilePath(app);
-    if (!fs.existsSync(filePath)) return inMemorySession;
+    if (volatileSessions.has(filePath)) return volatileSessions.get(filePath);
+    if (!fs.existsSync(filePath)) return null;
 
     if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
       const buffer = fs.readFileSync(filePath);
       const decrypted = safeStorage.decryptString(buffer);
-      const parsed = JSON.parse(decrypted);
-      inMemorySession = parsed;
-      return parsed;
+      return JSON.parse(decrypted);
     }
   } catch (err) {
     console.warn("[AuthDesktop] Falha ao ler sessão segura:", err?.message || err);
   }
-  return inMemorySession;
+  return null;
 }
 
 function clearSecureSession(app) {
-  inMemorySession = null;
+  const filePath = getAuthSessionFilePath(app);
+  // Um logout continua válido neste processo mesmo se a remoção falhar.
+  volatileSessions.set(filePath, null);
   try {
-    const filePath = getAuthSessionFilePath(app);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    fs.rmSync(filePath, { force: true });
+    volatileSessions.delete(filePath);
     const legacyFile = path.join(path.dirname(filePath), "auth-session.json");
     if (fs.existsSync(legacyFile)) fs.unlinkSync(legacyFile);
-  } catch (_) {}
+  } catch (err) {
+    console.warn("[AuthDesktop] Falha ao remover sessão local:", err.message);
+  }
 }
 
 function clearLocalEntitlements(app) {
@@ -272,6 +288,12 @@ function persistSignedEntitlements(app, data) {
 
 function applyAuthSuccess(app, getWin, data) {
   const token = data.sessionToken || data.session_token;
+  // A sessão autenticada precisa existir antes de o cache poder ser vinculado a ela.
+  saveSecureSession(app, {
+    sessionToken: token,
+    user: data.user,
+    lastValidatedAt: new Date().toISOString(),
+  });
   const verified = persistSignedEntitlements(app, data);
   const verifiedCache = readEntitlementsCache(app);
   const isVip = Boolean(verifiedCache.isVip);
@@ -285,10 +307,12 @@ function applyAuthSuccess(app, getWin, data) {
     plan: isVip ? "VIP Vitalício" : "Grátis",
   };
 
+  const entitlementBinding = verified ? readSecureSession(app)?.entitlementBinding : null;
   saveSecureSession(app, {
     sessionToken: token,
     user: enrichedUser,
     lastValidatedAt: new Date().toISOString(),
+    ...(entitlementBinding ? { entitlementBinding } : {}),
   });
 
   const nextEntitlements =
@@ -314,6 +338,7 @@ function applyAuthSuccess(app, getWin, data) {
 }
 
 function cancelWebLogin() {
+  loginGeneration++;
   if (activePollTimer) {
     clearTimeout(activePollTimer);
     activePollTimer = null;
@@ -336,6 +361,7 @@ function cancelWebLogin() {
 
 async function startWebLogin(app, getWin) {
   cancelWebLogin();
+  const generation = loginGeneration;
 
   const port = await findFreePort();
   const state = crypto.randomBytes(16).toString("hex");
@@ -367,6 +393,7 @@ async function startWebLogin(app, getWin) {
     }
   } catch (_) {}
 
+  if (generation !== loginGeneration) throw new Error("Autenticação cancelada.");
   if (!deviceCode || !verifyUrl) {
     throw new Error(`Servidor de autenticação indisponível em ${PORTAL_URL_API}. Verifique se o backend está ativo.`);
   }
@@ -449,7 +476,7 @@ async function startWebLogin(app, getWin) {
             pollIntervalMs = 3000;
             nextDelay = pollIntervalMs;
             const pollData = await pollRes.json().catch(() => ({}));
-            if (pollData && (pollData.status === "AUTHORIZED" || pollData.success) && (pollData.sessionToken || pollData.session_token)) {
+            if (!isFinished && pollRes.ok && pollData && (pollData.status === "AUTHORIZED" || pollData.success) && (pollData.sessionToken || pollData.session_token)) {
               finishSuccess(applyAuthSuccess(app, getWin, pollData));
               return;
             }
@@ -514,27 +541,28 @@ async function startWebLogin(app, getWin) {
       }
     });
 
-    server.listen(port, "127.0.0.1", () => {
-      activeServer = server;
-      pendingLogin = {
-        deviceCode,
-        state,
-        codeVerifier,
-        hwid,
-        machineName,
-        port,
-        timeout,
-        onCancel: () => {
-          if (!isFinished) {
-            isFinished = true;
-            reject(new Error("Autenticação cancelada."));
-          }
-        },
-        exchangeAndFinish: runTokenExchangeOnce,
-        resolve: finishSuccess,
-        reject: finishError,
-      };
+    activeServer = server;
+    pendingLogin = {
+      deviceCode,
+      state,
+      codeVerifier,
+      hwid,
+      machineName,
+      port,
+      timeout,
+      onCancel: () => {
+        if (!isFinished) {
+          isFinished = true;
+          reject(new Error("Autenticação cancelada."));
+        }
+      },
+      exchangeAndFinish: runTokenExchangeOnce,
+      resolve: finishSuccess,
+      reject: finishError,
+    };
 
+    server.listen(port, "127.0.0.1", () => {
+      if (isFinished) return server.close();
       if (isAllowedAuthExternalUrl(verifyUrl)) {
         shell.openExternal(verifyUrl).catch(() => {});
       }
@@ -572,6 +600,7 @@ async function handleDeepLink(app, getWin, urlString) {
 }
 
 async function completeTokenExchange(app, getWin, code, codeVerifier, hwid, machineName) {
+  const generation = loginGeneration;
   const response = await fetch(`${PORTAL_URL_API}/api/auth/device-poll`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -582,6 +611,7 @@ async function completeTokenExchange(app, getWin, code, codeVerifier, hwid, mach
   const data = await response.json().catch(() => ({}));
   const token = data.sessionToken || data.session_token;
 
+  if (generation !== loginGeneration) throw new Error("Autenticação cancelada.");
   if (!response.ok || !token) {
     throw new Error(data.error || "Falha na validação do token com o backend.");
   }
@@ -646,6 +676,7 @@ async function validateStoredSession(app, getWin) {
 }
 
 async function pullLatestLogin(app, getWin) {
+  const generation = loginGeneration;
   const hwid = getMachineHWID();
   const machineName = os.hostname();
   const session = readSecureSession(app);
@@ -653,6 +684,7 @@ async function pullLatestLogin(app, getWin) {
   await ensureLocalBackendRunning(app);
 
   try {
+    if (generation !== loginGeneration) return { ok: false, error: "Autenticação cancelada." };
     const reqHeaders = { "Content-Type": "application/json" };
     if (session?.sessionToken) {
       reqHeaders.Authorization = `Bearer ${session.sessionToken}`;
@@ -671,6 +703,9 @@ async function pullLatestLogin(app, getWin) {
     });
     const data = await res.json().catch(() => ({}));
     const token = data.sessionToken || data.session_token;
+    if (generation !== loginGeneration || readSecureSession(app)?.sessionToken !== session?.sessionToken) {
+      return { ok: false, error: "A sessão mudou durante a sincronização." };
+    }
     if (res.ok && data.ok && token) {
       const result = applyAuthSuccess(app, getWin, data);
       cancelWebLogin();
@@ -687,6 +722,7 @@ async function refreshPermissions(app, getWin) {
 }
 
 async function logout(app, getWin) {
+  cancelWebLogin();
   const session = readSecureSession(app);
 
   // Limpa credenciais e cache VIP localmente de imediato (nunca trava esperando rede)
@@ -747,6 +783,7 @@ module.exports = {
   cancelWebLogin,
   pullLatestLogin,
   validateStoredSession,
+  getMachineHWID,
   readSecureSession,
   saveSecureSession,
   clearSecureSession,

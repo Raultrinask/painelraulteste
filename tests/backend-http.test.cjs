@@ -13,6 +13,7 @@ const {
   saveVerifiedEntitlements,
   checkEntitlement,
 } = require("../src/electron/handlers/entitlements.cjs");
+const { saveSecureSession, clearSecureSession } = require("../src/electron/handlers/authDesktop.cjs");
 const { isCommunityUnlocked } = require("../src/electron/handlers/communityUnlock.cjs");
 
 const WEBHOOK_SECRET = "http-test-webhook-secret-2026";
@@ -94,6 +95,12 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
     amountCents: 4990,
   });
 
+  const beforeRejectedWebhook = fs.readFileSync(db.dbPath);
+  const beforeAuditCount = db.data.audit_logs.length;
+  let rejectedWrites = 0;
+  const originalSave = db.save;
+  db.save = function (...args) { rejectedWrites++; return originalSave.apply(this, args); };
+
   const missingSig = await fetch(`${baseUrl}/api/webhooks/payment`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -107,6 +114,11 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
     body: hookBodyStr,
   });
   assert.equal(badSig.status, 401);
+  assert.equal(rejectedWrites, 0, "rejected requests must not persist");
+  assert.equal(db.data.audit_logs.length, beforeAuditCount);
+  assert.deepEqual(fs.readFileSync(db.dbPath), beforeRejectedWebhook);
+  assert.equal(db.getUserById(user.id).plan, "FREE");
+  db.save = originalSave;
 
   const okHook = await fetch(`${baseUrl}/api/webhooks/payment`, {
     method: "POST",
@@ -117,7 +129,7 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
   assert.equal(db.getUserById(user.id).plan, "VIP");
 
   // 4. Device code + PKCE S256 + single-use + assinatura Ed25519 verificável
-  const verifier = "pkce_verifier_secret_string_for_test_only";
+  const verifier = "pkce_verifier_secret_string_for_test_only_0123456789";
   const challenge = sha256Base64Url(verifier);
   const dcRes = await fetch(`${baseUrl}/api/auth/device-code`, {
     method: "POST",
@@ -158,19 +170,13 @@ test("Backend HTTP hardened: HMAC rawBody, auth obrigatória, PKCE S256, 413 e h
   }).then((r) => r.json());
   assert.equal(replayPoll.status, "USED");
 
-  // 5. Payload > 2MB retorna HTTP 413
-  const bigBody = JSON.stringify({ pad: "x".repeat(2 * 1024 * 1024 + 100) });
-  try {
-    const bigRes = await fetch(`${baseUrl}/api/auth/device-code`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: bigBody,
-    });
-    assert.equal(bigRes.status, 413);
-  } catch (err) {
-    // Em Windows, req.destroy() logo após end(413) pode gerar ECONNRESET em alguns clientes
-    assert.ok(err);
-  }
+  // 5. Rejeição HTTP 413 explícita; não capturar e ignorar falhas da asserção.
+  const bigRes = await fetch(`${baseUrl}/api/auth/device-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pad: "x".repeat(17 * 1024) }),
+  });
+  assert.equal(bigRes.status, 413);
 
   // 6. CommunityService sem DISCORD_BOT_TOKEN grava PENDING sem autoaprovar
   const prevBot = process.env.DISCORD_BOT_TOKEN;
@@ -242,7 +248,7 @@ test("Fluxo navegador Discord OAuth2: guia sem credenciais, start, callback e PK
   });
 
   const unconfUrl = `http://127.0.0.1:${serverUnconfigured.address().port}`;
-  const verifier = "pkce_oauth_flow_verifier_123456";
+  const verifier = "pkce_oauth_flow_verifier_123456_0123456789abcdef";
   const challenge = sha256Base64Url(verifier);
 
   const guideRes = await fetch(
@@ -293,7 +299,17 @@ test("Fluxo navegador Discord OAuth2: guia sem credenciais, start, callback e PK
   const loopbackUrl = new URL(loopbackLoc);
   assert.equal(loopbackUrl.origin, "http://127.0.0.1:54321");
   assert.equal(loopbackUrl.pathname, "/callback");
-  assert.equal(loopbackUrl.searchParams.get("code"), dcRes.code);
+  const callbackCode = loopbackUrl.searchParams.get("code");
+  assert.match(callbackCode, /^[a-f0-9]{64}$/);
+  assert.notEqual(callbackCode, dcRes.code);
+  for (const route of ["device-poll", "pull-latest"]) {
+    const stale = await fetch(confUrl + "/api/auth/" + route, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: dcRes.code, code_verifier: verifier }),
+    }).then((r) => r.json());
+    assert.equal(stale.sessionToken, undefined);
+    assert.notEqual(stale.status, "AUTHORIZED");
+  }
   assert.equal(loopbackUrl.searchParams.get("state"), "desktop_state_abc");
 
   // Replay do mesmo OAuth state deve ser rejeitado com 400
@@ -307,7 +323,7 @@ test("Fluxo navegador Discord OAuth2: guia sem credenciais, start, callback e PK
   const pollRes = await fetch(`${confUrl}/api/auth/device-poll`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: dcRes.code, code_verifier: verifier }),
+    body: JSON.stringify({ code: callbackCode, code_verifier: verifier }),
   }).then((r) => r.json());
   assert.equal(pollRes.status, "AUTHORIZED");
   assert.ok(pollRes.sessionToken);
@@ -349,6 +365,7 @@ test("Site Admin <-> Painel: conceder/revogar VIP e destravar/bloquear BIOS & RA
   });
 
   t.after(async () => {
+    clearSecureSession(mockApp);
     if (prevPubKey === undefined) delete process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY;
     else process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = prevPubKey;
     await new Promise((resolve) => serverNoAdminKey.close(resolve));
@@ -405,6 +422,7 @@ test("Site Admin <-> Painel: conceder/revogar VIP e destravar/bloquear BIOS & RA
   }).then((r) => r.json());
   assert.equal(syncVip.ok, true);
   assert.equal(syncVip.user.plan, "VIP");
+  saveSecureSession(mockApp, { sessionToken, user: { id: syncVip.signedEntitlements.userId } });
   assert.equal(saveVerifiedEntitlements(syncVip.signedEntitlements, mockApp, publicKey).ok, true);
   assert.equal(checkEntitlement("cleanup.deep_scan", mockApp, publicKey).allowed, true);
   assert.equal(isCommunityUnlocked(mockApp), false);
@@ -567,6 +585,14 @@ test("Hardening backend: guest matrix sem assinatura, sessão sem fallback de ha
     (await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus: "COMPLETED" })).status,
     200
   );
+  db.updateUserPlan(userA.id, "FREE", "ADMIN_REVOKED");
+  for (const eventStatus of ["PENDING", "FAILED"]) {
+    assert.equal((await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus })).status, 409);
+  }
+  assert.equal((await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus: "COMPLETED" })).status, 200);
+  assert.equal(db.getUserById(userA.id).plan, "FREE");
+  assert.equal((await postHook({ transactionId: "tx_stale", userId: userA.id, eventStatus: "COMPLETED",
+    timestamp: Date.now() - 600000 }, { "X-Webhook-Timestamp": String(Date.now()) })).status, 400);
   assert.equal(
     (await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus: "REFUNDED" })).status,
     200
@@ -576,4 +602,175 @@ test("Hardening backend: guest matrix sem assinatura, sessão sem fallback de ha
     409
   );
   assert.equal(db.getUserById(userA.id).plan, "FREE");
+});
+
+test("Webhook sem configuração ou assinatura válida não altera o banco", async (t) => {
+  const { PaymentService } = require("../backend/src/services/paymentService.js");
+  const previousSecret = process.env.PAYMENT_WEBHOOK_SECRET;
+  delete process.env.PAYMENT_WEBHOOK_SECRET;
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.PAYMENT_WEBHOOK_SECRET;
+    else process.env.PAYMENT_WEBHOOK_SECRET = previousSecret;
+  });
+  // Qualquer acesso ao banco é uma falha neste caminho.
+  const db = new Proxy({}, {
+    get(_target, key) { assert.fail("unexpected database access: " + String(key)); },
+  });
+  const body = Buffer.from(JSON.stringify({ transactionId: "tx_test", userId: "test_user" }));
+  const common = { transactionId: "tx_test", userId: "test_user", rawBody: body };
+  const unconfigured = new PaymentService(db);
+  assert.equal((await unconfigured.processWebhookEvent(common)).code, "WEBHOOK_SECRET_NOT_CONFIGURED");
+  const service = new PaymentService(db, { webhookSecret: WEBHOOK_SECRET });
+  for (const signature of [null, "invalid", "0".repeat(64), ["0".repeat(64)]]) {
+    const result = await service.processWebhookEvent({ ...common, signature });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "INVALID_SIGNATURE");
+  }
+  const valid = crypto.createHmac("sha256", WEBHOOK_SECRET).update(body).digest("hex");
+  assert.equal(service.verifySignature(body, valid), true);
+  assert.equal(service.verifySignature(body, "sha256=" + valid), true);
+  assert.equal(service.verifySignature(Buffer.concat([body, Buffer.from(" ")]), valid), false);
+});
+
+test("PKCE S256 obrigatório: valida entradas antes de criar pareamento e rejeita registros antigos sem desafio", async (t) => {
+  const { AuthService, computeS256Challenge } = require("../backend/src/services/authService.js");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-pkce-"));
+  const db = new Database(path.join(tmpDir, "db.json"));
+  const auth = new AuthService(db);
+  const server = await startServer(0, db, { host: "127.0.0.1", loadEnv: false, disableRateLimit: true });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  const verifier = "test_verifier_" + "a".repeat(50);
+  const challenge = computeS256Challenge(verifier);
+  const url = "http://127.0.0.1:" + server.address().port + "/api/auth/device-code";
+  const post = body => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const before = Object.keys(db.data.device_authorizations).length;
+  for (const body of [
+    {}, { codeChallenge: "invalid" }, { codeChallenge: 123 },
+    { codeChallenge: challenge + "=" }, { codeChallenge: challenge, deviceName: "x".repeat(129) },
+    { codeChallenge: challenge, machineGuid: {} }, { codeChallenge: challenge, state: "x".repeat(129) },
+    { codeChallenge: challenge, redirectPort: 80 },
+  ]) {
+    const response = await post(body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+  }
+  assert.equal(Object.keys(db.data.device_authorizations).length, before);
+  const user = db.createUser({ username: "pkce-test" });
+  const legacy = db.createDeviceAuthorization({ device_name: "Legacy" });
+  assert.equal(auth.confirmDeviceCode(legacy.code, user.id).ok, false);
+  // Mesmo que um registro antigo já esteja autorizado, jamais emitir seu token.
+  assert.equal(db.authorizeDevice(legacy.code, user.id).ok, true);
+  const denied = auth.pollDeviceCode(legacy.code, verifier);
+  assert.equal(denied.status, "INVALID_PKCE");
+  assert.equal(denied.sessionToken, undefined);
+  const response = await post({ deviceName: "Test-PC", machineGuid: "test-machine", state: "test_state", redirectPort: 54321, codeChallenge: challenge });
+  assert.equal(response.status, 200);
+  const { code } = await response.json();
+  assert.equal(auth.confirmDeviceCode(code, user.id).ok, true);
+  for (const invalid of [undefined, "short", "b".repeat(64), {}, "a".repeat(129)]) {
+    const rejected = auth.pollDeviceCode(code, invalid);
+    assert.equal(rejected.status, "INVALID_PKCE");
+    assert.equal(rejected.sessionToken, undefined);
+  }
+  const authorized = auth.pollDeviceCode(code, verifier);
+  assert.equal(authorized.status, "AUTHORIZED");
+  assert.ok(authorized.sessionToken);
+  assert.equal(authorized.user.id, user.id);
+  assert.equal(auth.pollDeviceCode(code, verifier).status, "USED");
+});
+
+test("Pareamento anônimo não grava banco, tem capacidade limitada e expira", async (t) => {
+  const { AuthService, computeS256Challenge } = require("../backend/src/services/authService.js");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-device-cap-"));
+  const db = new Database(path.join(tmpDir, "db.json"));
+  const auth = new AuthService(db);
+  const server = await startServer(0, db, { host: "127.0.0.1", loadEnv: false, disableRateLimit: true });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  const before = fs.readFileSync(db.dbPath);
+  let writes = 0;
+  const save = db.save.bind(db);
+  db.save = (...args) => { writes++; return save(...args); };
+  const verifier = "a".repeat(64);
+  const codeChallenge = computeS256Challenge(verifier);
+  const first = auth.requestDeviceCode({ deviceName: "test", codeChallenge });
+  assert.equal(db.getDeviceAuthorization(first.code).status, "PENDING");
+  assert.equal(new Database(db.dbPath).getDeviceAuthorization(first.code), null);
+  for (let i = 0; i < 999; i++) {
+    const code = "fixture_" + i;
+    db.data.device_authorizations[code] = { code, status: i ? "PENDING" : "AUTHORIZED",
+      created_at: new Date(Date.now() + i + 1).toISOString(), expires_at: new Date(Date.now() + 60000).toISOString() };
+  }
+  const url = "http://127.0.0.1:" + server.address().port + "/api/auth/device-code";
+  const full = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codeChallenge }) });
+  assert.equal(full.status, 200);
+  const next = await full.json();
+  assert.equal(db.getDeviceAuthorization(next.code).status, "PENDING");
+  assert.equal(db.getDeviceAuthorization(first.code), null);
+  assert.equal(db.getDeviceAuthorization("fixture_0").status, "AUTHORIZED");
+  assert.equal(Object.keys(db.data.device_authorizations).length, 1000);
+  db.data.device_authorizations[next.code].expires_at = new Date(0).toISOString();
+  assert.equal(db.getDeviceAuthorization(next.code).status, "EXPIRED");
+  assert.equal(writes, 0);
+  assert.deepEqual(fs.readFileSync(db.dbPath), before);
+});
+
+test("Limite de corpo de autenticação rejeita HTTP com e sem Content-Length", async (t) => {
+  const http = require("node:http");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-body-cap-"));
+  const db = new Database(path.join(tmpDir, "db.json"));
+  const server = await startServer(0, db, { host: "127.0.0.1", loadEnv: false, disableRateLimit: true });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+  const request = (chunked, endpoint, bytes) => new Promise((resolve, reject) => {
+    const body = JSON.stringify({ pad: "x".repeat(bytes) });
+    const headers = { "Content-Type": "application/json" };
+    if (chunked) headers["Transfer-Encoding"] = "chunked";
+    else headers["Content-Length"] = Buffer.byteLength(body);
+    const req = http.request({ hostname: "127.0.0.1", port: server.address().port, path: endpoint, method: "POST", headers }, res => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode));
+    });
+    req.on("error", reject);
+    req.setTimeout(5000, () => req.destroy(new Error("timeout")));
+    // For an oversized declared Content-Length, require rejection before uploading
+    // any body. This avoids a TCP reset racing the response on Windows.
+    // Chunked requests still send actual bytes and exercise the streaming limit.
+    if (chunked) req.end(body);
+    else req.end();
+  });
+  for (const chunked of [false, true]) {
+    assert.equal(await request(chunked, "/api/auth/device-code", 17 * 1024), 413);
+  }
+  assert.equal(await request(false, "/api/webhooks/payment", 2 * 1024 * 1024 + 100), 413);
+  assert.equal(Object.keys(db.data.device_authorizations).length, 0);
+});
+
+test("segredo de exemplo nunca habilita webhooks de pagamento", () => {
+  const { PaymentService, getWebhookSecret } = require("../backend/src/services/paymentService.js");
+  const example = "substitua_pelo_segredo_hmac_do_gateway";
+  assert.equal(getWebhookSecret(" " + example + " "), null);
+  assert.equal(new PaymentService({}, { webhookSecret: example }).webhookSecret, null);
+  assert.equal(getWebhookSecret(WEBHOOK_SECRET), WEBHOOK_SECRET);
+});
+
+test("limites isolam pareamentos por origem e sessões por conta", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-quota-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const db = new Database(path.join(dir, "db.json"));
+  for (let i = 0; i < 10; i++) db.createDeviceAuthorization({ clientIp: "192.0.2.1" });
+  assert.throws(() => db.createDeviceAuthorization({ clientIp: "192.0.2.1" }), { code: "PAIRING_LIMIT" });
+  assert.ok(db.createDeviceAuthorization({ clientIp: "192.0.2.2" }).code);
+  db.createSession({ token: "other", userId: "b", persist: false });
+  for (let i = 0; i < 34; i++) db.createSession({ token: "test-" + i, userId: "a", persist: false });
+  assert.equal(Object.keys(db.data.user_sessions).length, 33);
+  assert.ok(db.getSession("other"));
+  assert.ok(db.getSession("test-33"));
+  assert.equal(db.getSession("test-0"), null);
 });

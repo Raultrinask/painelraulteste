@@ -64,14 +64,14 @@ module.exports = {
     ipcMain.handle("software:update", async (_event, appId) => {
       cachedSoftwareScan = null; // Invalida o cache
       const id = String(appId || "").trim();
-      if (!id || !/^[\w.\-]+$/.test(id)) {
+      if (!id || !/^\w[\w.\-]*$/.test(id)) {
         return { success: false, error: "Identificador de aplicativo invalido." };
       }
 
       try {
         const { stdout } = await execPromise(
-          "winget.exe",
-          ["upgrade", "--id", id, "--silent", "--accept-source-agreements", "--accept-package-agreements", "--force"],
+          getPowerShellPath(),
+          ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", getScriptPath("scan-software.ps1"), "-UpgradeId", id],
           { windowsHide: true, timeout: 15 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 }
         );
         return { success: true, output: stdout };

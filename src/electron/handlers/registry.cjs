@@ -3,7 +3,8 @@ const os = require("os");
 const path = require("path");
 const { execFile } = require("child_process");
 const util = require("util");
-const { createBackup, restoreBackup, getBackupDir } = require("./backup.cjs");
+const snapshots = require("./backupManager.cjs");
+const crypto = require("node:crypto");
 const { recordChange } = require("./changeLog.cjs");
 const { getPowerShellPath } = require("./_powershell.cjs");
 const { killProcessTree } = require("./_runner.cjs");
@@ -84,50 +85,42 @@ function validateStartupIssue(issue) {
   );
 }
 
-function validateBackupFile(file) {
-  const rootDir = getBackupDir();
-  const resolved = path.resolve(String(file || ""));
-  const resolvedRoot = path.resolve(rootDir);
-  const normFile = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-  const normRoot = (process.platform === "win32" ? resolvedRoot.toLowerCase() : resolvedRoot) + path.sep;
-  if (!normFile.startsWith(normRoot) || !fs.existsSync(resolved)) {
-    throw new Error("Arquivo de backup invalido.");
-  }
-  return resolved;
+const RUN_EXPORTS = Object.freeze({
+  "hkcu-run.reg": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+  "hklm-run.reg": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+});
+
+async function saveSnapshot(dir, data) {
+  const file = path.join(dir, "manifest.json");
+  const manifest = { ...data, backupId: path.basename(dir), items: [] };
+  await fs.promises.writeFile(file, JSON.stringify(manifest), { flag: "wx" });
+  const signed = await snapshots.signBackupManifest(dir);
+  if (!signed.ok) throw new Error(signed.reason);
+  return file;
 }
 
 async function createRegistryBackup() {
-  const rootDir = getBackupDir();
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const dir = path.join(rootDir, `registry-${stamp}`);
-  await fs.promises.mkdir(dir, { recursive: true });
-
+  const dir = await snapshots.createRegistrySnapshotDir();
   const exports = [];
-  const keys = [
-    ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "hkcu-run.reg"],
-    ["HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "hklm-run.reg"],
-  ];
-
-  for (const [key, name] of keys) {
+  for (const [name, key] of Object.entries(RUN_EXPORTS)) {
     const file = path.join(dir, name);
     try {
-      await execFilePromise("reg.exe", ["export", key, file, "/y"], {
+      await execFilePromise(path.join(process.env.SystemRoot, "System32", "reg.exe"), ["export", key, file, "/y"], {
         windowsHide: true,
         timeout: 20_000,
         maxBuffer: 2 * 1024 * 1024,
       });
-      exports.push({ key, file, ok: true });
+      const bytes = await fs.promises.readFile(file);
+      const check = snapshots.validateRegistryExport(name, bytes, RUN_EXPORTS);
+      if (!check.ok) throw new Error(check.error);
+      const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+      exports.push({ key, file, name, sha256, ok: true });
     } catch (error) {
       exports.push({ key, file, ok: false, error: error?.message || String(error) });
     }
   }
 
-  const manifest = path.join(dir, "manifest.json");
-  await fs.promises.writeFile(
-    manifest,
-    JSON.stringify({ createdAt: new Date().toISOString(), exports }, null, 2),
-    "utf8"
-  );
+  const manifest = await saveSnapshot(dir, { type: "registry-run", createdAt: new Date().toISOString(), exports });
 
   return {
     ok: exports.some((item) => item.ok),
@@ -147,7 +140,9 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
     throw new TypeError("getScriptPath invalido.");
   }
 
+  const fixes = new Map();
   ipcMain.handle("registry:scan", async (event) => {
+    fixes.clear();
     cancelRequested = false;
     const startedAt = Date.now();
     const byCategory = {};
@@ -202,6 +197,14 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
     }
 
     const allItems = CATEGORIES.flatMap((category) => byCategory[category]?.items || []);
+    if (!cancelRequested) {
+      for (const item of allItems) {
+        const issue = normalizeIssue(item);
+        if (!validateStartupIssue(issue)) continue;
+        item.id = crypto.randomUUID();
+        fixes.set(item.id, { ...issue, id: item.id, sender: event.sender, expires: Date.now() + 300000 });
+      }
+    }
     const actionable = allItems.filter((item) => item.action !== "informational");
     sendProgress(event, { phase: "done", totalIssues: actionable.length, durationMs: Date.now() - startedAt });
 
@@ -218,6 +221,7 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
   });
 
   ipcMain.handle("registry:cancel", () => {
+    fixes.clear();
     cancelRequested = true;
     let cancelled = 0;
     for (const child of activeScans) {
@@ -253,11 +257,12 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
     const results = [];
     let changed = 0;
 
-    for (const issue of issues) {
-      if (!validateStartupIssue(issue)) {
-        results.push({ id: issue.id, ok: false, skipped: true, reason: "Item informativo ou sem correcao automatica segura." });
-        continue;
+    for (const request of issues) {
+      const issue = fixes.get(request.id);
+      if (!issue || issue.sender !== _event.sender || issue.expires <= Date.now()) {
+        return { ok: false, changed: 0, results: [], error: "Execute um novo diagnóstico antes de corrigir esta entrada." };
       }
+      fixes.delete(request.id);
 
       const startedAt = Date.now();
       const disabledName = `__RaulDisabled_${formatTimestamp(new Date())}`;
@@ -267,9 +272,9 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
             "-Action", "ReadStartup", "-RegistryPath", issue.registryPath, "-ValueName", issue.valueName,
           ])).stdout
         );
-        if (!read.exists) throw new Error("A entrada nao existe mais; execute o Scan novamente.");
+        if (!read.exists || read.valueData !== issue.valueData) throw new Error("A entrada mudou. Execute o diagnóstico novamente.");
 
-        const backupFile = await createBackup("registry-startup", {
+        const backupFile = await saveSnapshot(await snapshots.createRegistrySnapshotDir(), {
           type: "registry-startup",
           createdAt: new Date().toISOString(),
           registryPath: issue.registryPath,
@@ -317,24 +322,38 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
   ipcMain.handle("registry:restore", async (_event, payload = {}) => {
     const startedAt = Date.now();
     try {
-      const backupFile = validateBackupFile(payload.backupFile);
-      const backup = await restoreBackup(backupFile);
-      if (Array.isArray(backup?.exports)) {
-        const restored = [];
-        for (const item of backup.exports) {
-          if (!item?.ok) {
-            restored.push({ key: item?.key, ok: false, error: item?.error || "Backup indisponivel." });
-            continue;
+      const backupFile = path.resolve(String(payload.backupFile || ""));
+      const folder = path.dirname(backupFile);
+      if (path.basename(backupFile) !== "manifest.json" || !/^run-[0-9a-f]{32}$/.test(path.basename(folder))) {
+        throw new Error("O Registro exige um backup assinado. Crie um novo backup.");
+      }
+      const root = await snapshots.registrySnapshotRoot();
+      if (path.dirname(folder) !== root) throw new Error("Backup fora da pasta protegida.");
+      const verified = await snapshots.loadAuthenticatedManifest(folder);
+      if (!verified.valid) throw new Error(verified.reason);
+      const backup = verified.manifest;
+      if (backup.type === "registry-run" && Array.isArray(backup.exports)) {
+        const pending = [];
+        for (const item of backup.exports.filter(item => item.ok)) {
+          if (!Object.hasOwn(RUN_EXPORTS, item.name) || RUN_EXPORTS[item.name] !== item.key) {
+            throw new Error("Chave de inicialização não autorizada.");
           }
+          const { bytes } = await snapshots.readVerifiedBackupFile(path.join(folder, item.name), folder, item.sha256);
+          const check = snapshots.validateRegistryExport(item.name, bytes, RUN_EXPORTS);
+          if (!check.ok) throw new Error(check.error);
+          pending.push({ item, bytes });
+        }
+        const restored = [];
+        for (const { item, bytes } of pending) {
+          const staged = await snapshots.stageRegistryExport(item.name, bytes);
           try {
-            const file = validateBackupFile(item.file);
-            await execFilePromise("reg.exe", ["import", file], { windowsHide: true, timeout: 20_000, maxBuffer: 2 * 1024 * 1024 });
+            await execFilePromise(path.join(process.env.SystemRoot, "System32", "reg.exe"), ["import", staged.stageFile], { windowsHide: true, timeout: 20000 });
             restored.push({ key: item.key, ok: true });
-          } catch (error) {
-            restored.push({ key: item.key, ok: false, error: error?.message || String(error) });
+          } finally {
+            await fs.promises.rm(staged.stageDir, { recursive: true, force: true });
           }
         }
-        return { ok: restored.some((item) => item.ok), backupFile, restored, durationMs: Date.now() - startedAt };
+        return { ok: restored.length > 0, backupFile, restored, durationMs: Date.now() - startedAt };
       }
       if (backup?.type !== "registry-startup" || !ALLOWED_RUN_KEYS.has(backup.registryPath)) {
         throw new Error("Backup de Registro nao reconhecido.");
