@@ -229,3 +229,33 @@ test("Block 5: parseDiscordMessageLink, trava de apps/otimização e catálogo �
   assert.ok(optSrc.includes("optInFlight"), "optimization.cjs deve bloquear execuções simultâneas");
   assert.ok(mainSrc.includes("repairInFlight"), "main.cjs deve bloquear execuções simultâneas de system:repair");
 });
+
+test("a restauração do Registro bloqueia um manifesto legado no perfil", async (t) => {
+  const { registerRegistryHandlers } = require("../src/electron/handlers/registry.cjs");
+  const handlers = new Map();
+  registerRegistryHandlers({ handle: (name, fn) => handlers.set(name, fn) }, () => "unused");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-registry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const backupFile = path.join(dir, "manifest.json");
+  fs.writeFileSync(backupFile, JSON.stringify({ exports: [] }));
+  const result = await handlers.get("registry:restore")({}, { backupFile });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /assinado/i);
+});
+
+test("operações privilegiadas não usam scripts de rede temporários nem Winget do PATH", () => {
+  const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  for (const handler of ["network", "networkOptimizer"]) {
+    const code = read("src/electron/handlers/" + handler + ".cjs");
+    assert.match(code, /runElevatedNetworkScript\(psScript,/);
+    assert.doesNotMatch(code, /tmpScript|Start-Process/);
+  }
+  const winget = read("resources/scripts/scan-software.ps1");
+  assert.match(winget, /Microsoft\.DesktopAppInstaller_8wekyb3d8bbwe/);
+  assert.match(winget, /Get-AuthenticodeSignature/);
+  assert.doesNotMatch(winget, /(?:Get-Command|&) winget\.exe/i);
+  for (const script of ["scan-uninstaller", "uninstall-program"]) {
+    const code = read("resources/scripts/" + script + ".ps1");
+    assert.match(code, /!\$principal\.IsInRole[^\n]*Administrator[^\n]*\r?\n\s*\$RegistryPaths \+= "HKCU/);
+  }
+});

@@ -13,9 +13,13 @@ if ([string]::IsNullOrWhiteSpace($AppId)) {
 
 $RegistryPaths = @(
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
-    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
 )
+# Nunca execute comandos do perfil com privilégios de administrador.
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal -and !$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $RegistryPaths += "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+}
 
 $foundApp = $null
 
@@ -61,12 +65,8 @@ if ($exePath -match '(?i)^(.*\\)?msiexec(\.exe)?$') {
     # Muitos instaladores gravam /I no UninstallString; converte /I{GUID} para /X{GUID}
     $exeArgs = [regex]::Replace($exeArgs, '(?i)(^|\s)/I(?=\{|\s)', '$1/X')
 } elseif (-not [System.IO.Path]::IsPathRooted($exePath) -or -not (Test-Path -LiteralPath $exePath)) {
-    $cmd = Get-Command $exePath -ErrorAction SilentlyContinue
-    if ($cmd -and $cmd.Source) {
-        $exePath = $cmd.Source
-    } elseif (Test-Path (Join-Path $env:SystemRoot "System32\$exePath")) {
-        $exePath = Join-Path $env:SystemRoot "System32\$exePath"
-    }
+    if ($exePath -notmatch '^[a-zA-Z0-9_-]+\.exe$') { exit 1 }
+    $exePath = Join-Path ([Environment]::SystemDirectory) $exePath
 }
 
 if (-not (Test-Path -LiteralPath $exePath)) {

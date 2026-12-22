@@ -692,18 +692,21 @@ test("Pareamento anônimo não grava banco, tem capacidade limitada e expira", a
   const first = auth.requestDeviceCode({ deviceName: "test", codeChallenge });
   assert.equal(db.getDeviceAuthorization(first.code).status, "PENDING");
   assert.equal(new Database(db.dbPath).getDeviceAuthorization(first.code), null);
-  // Populate only the temporary authorization table; do not exercise production traffic.
   for (let i = 0; i < 999; i++) {
-    db.data.device_authorizations["fixture_" + i] = { expires_at: new Date(Date.now() + 60000).toISOString() };
+    const code = "fixture_" + i;
+    db.data.device_authorizations[code] = { code, status: i ? "PENDING" : "AUTHORIZED",
+      created_at: new Date(Date.now() + i + 1).toISOString(), expires_at: new Date(Date.now() + 60000).toISOString() };
   }
-  assert.throws(() => auth.requestDeviceCode({ codeChallenge }), { code: "DEVICE_CAPACITY" });
   const url = "http://127.0.0.1:" + server.address().port + "/api/auth/device-code";
   const full = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codeChallenge }) });
-  assert.equal(full.status, 503);
-  db.data.device_authorizations.fixture_0.expires_at = new Date(0).toISOString();
-  assert.ok(auth.requestDeviceCode({ codeChallenge }).code);
-  db.data.device_authorizations[first.code].expires_at = new Date(0).toISOString();
-  assert.equal(db.getDeviceAuthorization(first.code).status, "EXPIRED");
+  assert.equal(full.status, 200);
+  const next = await full.json();
+  assert.equal(db.getDeviceAuthorization(next.code).status, "PENDING");
+  assert.equal(db.getDeviceAuthorization(first.code), null);
+  assert.equal(db.getDeviceAuthorization("fixture_0").status, "AUTHORIZED");
+  assert.equal(Object.keys(db.data.device_authorizations).length, 1000);
+  db.data.device_authorizations[next.code].expires_at = new Date(0).toISOString();
+  assert.equal(db.getDeviceAuthorization(next.code).status, "EXPIRED");
   assert.equal(writes, 0);
   assert.deepEqual(fs.readFileSync(db.dbPath), before);
 });
@@ -739,4 +742,12 @@ test("Limite de corpo de autenticação rejeita HTTP com e sem Content-Length", 
   }
   assert.equal(await request(false, "/api/webhooks/payment", 2 * 1024 * 1024 + 100), 413);
   assert.equal(Object.keys(db.data.device_authorizations).length, 0);
+});
+
+test("segredo de exemplo nunca habilita webhooks de pagamento", () => {
+  const { PaymentService, getWebhookSecret } = require("../backend/src/services/paymentService.js");
+  const example = "substitua_pelo_segredo_hmac_do_gateway";
+  assert.equal(getWebhookSecret(" " + example + " "), null);
+  assert.equal(new PaymentService({}, { webhookSecret: example }).webhookSecret, null);
+  assert.equal(getWebhookSecret(WEBHOOK_SECRET), WEBHOOK_SECRET);
 });

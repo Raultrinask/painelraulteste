@@ -404,7 +404,15 @@ class Database {
   }) {
     this.pruneExpiredDeviceAuthorizations();
     if (Object.keys(this.data.device_authorizations).length >= MAX_DEVICE_AUTHORIZATIONS) {
-      throw Object.assign(new Error("Muitos pareamentos em andamento. Tente novamente em instantes."), { code: "DEVICE_CAPACITY" });
+      // Recicle o pedido anônimo mais antigo sem interromper sessões já autorizadas.
+      const entries = Object.values(this.data.device_authorizations);
+      const discard = entries.find(item => item.status === "USED") ||
+        entries.filter(item => item.status === "PENDING")
+          .reduce((oldest, item) => !oldest || item.created_at < oldest.created_at ? item : oldest, null);
+      if (!discard) {
+        throw Object.assign(new Error("Muitos pareamentos em andamento. Tente novamente em instantes."), { code: "DEVICE_CAPACITY" });
+      }
+      delete this.data.device_authorizations[discard.code];
     }
     // Código de 16 caracteres hex (8 bytes = 64 bits de entropia)
     const code = crypto.randomBytes(8).toString("hex").toUpperCase();

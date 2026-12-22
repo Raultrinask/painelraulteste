@@ -415,8 +415,8 @@ function decodeRegistryExport(buffer) {
   return buffer.toString("utf8");
 }
 
-function validateRegistryExport(fileName, buffer) {
-  const expectedRoot = Object.hasOwn(REGISTRY_EXPORT_ROOTS, fileName) ? REGISTRY_EXPORT_ROOTS[fileName] : null;
+function validateRegistryExport(fileName, buffer, roots = REGISTRY_EXPORT_ROOTS) {
+  const expectedRoot = Object.hasOwn(roots, fileName) ? roots[fileName] : null;
   if (!expectedRoot || !Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length > 16 * 1024 * 1024) {
     return { ok: false, error: "Arquivo de registro fora do escopo permitido." };
   }
@@ -1191,6 +1191,17 @@ function createBackupManagerForTests(overrides = {}) {
 }
 
 module.exports = {
+  registrySnapshotRoot() {
+    return prepareProtectedWindowsPath(["registry-snapshots"], 1, productionSecurityContext);
+  },
+  async createRegistrySnapshotDir() {
+    const id = "run-" + crypto.randomBytes(16).toString("hex");
+    return prepareProtectedWindowsPath(["registry-snapshots", id], 1, productionSecurityContext);
+  },
+  signBackupManifest,
+  loadAuthenticatedManifest,
+  readVerifiedBackupFile,
+  stageRegistryExport,
   getDefaultBackupDir,
   assertInsideBackupRoot,
   createFullBackup,

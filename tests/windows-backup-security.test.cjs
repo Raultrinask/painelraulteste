@@ -158,3 +158,25 @@ test("Windows: assinatura e DACL nativas com capturas e importações simuladas"
   assert.equal(importPaths.length, Object.keys(REGISTRY_ROOTS).length);
   assert.ok(importPaths.every(file => !fs.existsSync(file)), "protected staging must be cleaned");
 });
+
+test("Windows: restauração da aba Registro rejeita manifesto modificado antes de importar", {
+  skip: process.env.RAUL_TEST_NATIVE_BACKUP !== "1",
+}, async (t) => {
+  assert.equal(process.platform, "win32");
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  const manager = require("../src/electron/handlers/backupManager.cjs");
+  const { registerRegistryHandlers } = require("../src/electron/handlers/registry.cjs");
+  const handlers = new Map();
+  registerRegistryHandlers({ handle: (name, fn) => handlers.set(name, fn) }, () => "unused");
+  const dir = await manager.createRegistrySnapshotDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const backupFile = path.join(dir, "manifest.json");
+  const manifest = { backupId: path.basename(dir), type: "registry-run", items: [], exports: [] };
+  fs.writeFileSync(backupFile, JSON.stringify(manifest));
+  assert.equal((await manager.signBackupManifest(dir)).ok, true);
+  assert.equal((await manager.loadAuthenticatedManifest(dir)).valid, true);
+  fs.appendFileSync(backupFile, " ");
+  const result = await handlers.get("registry:restore")({}, { backupFile });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /assinatura/i);
+});

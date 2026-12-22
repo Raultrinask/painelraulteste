@@ -10,18 +10,15 @@
 const crypto = require("crypto");
 const { getDatabase } = require("../db/database.js");
 
-function getWebhookSecret() {
-  const envSecret = process.env.PAYMENT_WEBHOOK_SECRET;
-  if (envSecret && envSecret.trim().length > 0) {
-    return envSecret.trim();
-  }
-  return null;
+function getWebhookSecret(value = process.env.PAYMENT_WEBHOOK_SECRET) {
+  const secret = typeof value === "string" ? value.trim() : "";
+  return secret && secret !== "substitua_pelo_segredo_hmac_do_gateway" ? secret : null;
 }
 
 class PaymentService {
   constructor(db, options = {}) {
     this.db = db || getDatabase();
-    this.webhookSecret = options.webhookSecret || getWebhookSecret();
+    this.webhookSecret = getWebhookSecret(options.webhookSecret);
   }
 
   /**
@@ -71,7 +68,7 @@ class PaymentService {
 
     // Requisições não autenticadas não devem alterar o banco nem o histórico de auditoria.
     // Respostas HTTP 401/503 continuam disponíveis para monitoramento no servidor/proxy.
-    const activeSecret = this.webhookSecret || getWebhookSecret();
+    const activeSecret = this.webhookSecret;
     if (!activeSecret) {
       return {
         ok: false,
