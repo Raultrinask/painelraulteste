@@ -57,12 +57,14 @@ let lastStateCheck = 0;
 let lastSubmissionTime = 0;
 
 function computeFallbackGuid() {
+  let interfaces = "";
+  try { interfaces = Object.keys(os.networkInterfaces() || {}).join(","); } catch (_) {}
   const fallbackStr = [
     os.hostname(),
     os.userInfo()?.username,
     os.arch(),
     os.cpus()?.[0]?.model || "cpu",
-    Object.keys(os.networkInterfaces() || {}).join(","),
+    interfaces,
   ].join("::");
   return crypto.createHash("sha256").update(fallbackStr).digest("hex").slice(0, 36);
 }
@@ -232,7 +234,7 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
 
     let currentStatus = "BLOQUEADO";
     if (unlockState.isUnlocked) currentStatus = "APROVADO";
-    else if (myRequest) currentStatus = myRequest.status;
+    else if (myRequest && myRequest.status !== "APROVADO") currentStatus = myRequest.status;
 
     return {
       ok: true,
@@ -352,12 +354,15 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
 
           const verifyBody = await verifyRes.json().catch(() => null);
           if (verifyRes.ok && verifyBody?.ok) {
-            if (verifyBody.signedEntitlements) {
-              const entitlementsMod = require("./entitlements.cjs");
-              if (typeof entitlementsMod.saveVerifiedEntitlements === "function") {
-                entitlementsMod.saveVerifiedEntitlements(verifyBody.signedEntitlements, app);
-              }
-              invalidateCommunityCache();
+            if (authDesktop.readSecureSession(app)?.sessionToken !== session.sessionToken) {
+              return { ok: false, error: "A sessão mudou durante a verificação." };
+            }
+            const saved = verifyBody.signedEntitlements &&
+              require("./entitlements.cjs").saveVerifiedEntitlements(verifyBody.signedEntitlements, app);
+            invalidateCommunityCache();
+            if (!saved?.ok || !readUnlockState(app).isUnlocked) {
+              return { ok: true, approved: false, isUnlocked: false, request: newRequest,
+                message: "Feedback recebido. Aguardando sincronização dos benefícios." };
             }
 
             newRequest.status = "APROVADO";
@@ -432,7 +437,8 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
             signal: AbortSignal.timeout(4000),
           });
           const verifyBody = await verifyRes.json().catch(() => null);
-          if (verifyRes.ok && verifyBody?.signedEntitlements) {
+          if (verifyRes.ok && verifyBody?.signedEntitlements &&
+              authDesktop.readSecureSession(app)?.sessionToken === session.sessionToken) {
             const entitlementsMod = require("./entitlements.cjs");
             if (typeof entitlementsMod.saveVerifiedEntitlements === "function") {
               entitlementsMod.saveVerifiedEntitlements(verifyBody.signedEntitlements, app);
@@ -463,7 +469,7 @@ function registerCommunityUnlockHandlers(ipcMain, app) {
 
     let currentStatus = "BLOQUEADO";
     if (unlockState.isUnlocked) currentStatus = "APROVADO";
-    else if (myRequest) currentStatus = myRequest.status;
+    else if (myRequest && myRequest.status !== "APROVADO") currentStatus = myRequest.status;
 
     return {
       ok: true,

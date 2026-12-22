@@ -32,8 +32,7 @@ const FETCH_TIMEOUT_MS = 8000;
 let activeServer = null;
 let pendingLogin = null;
 let activePollTimer = null;
-let inMemorySession = null;
-let inMemorySessionPath = null;
+const volatileSessions = new Map();
 let embeddedBackendServer = null;
 let startingBackendPromise = null;
 
@@ -207,8 +206,7 @@ function isAllowedAuthExternalUrl(rawUrl) {
 
 function saveSecureSession(app, sessionData) {
   const filePath = getAuthSessionFilePath(app);
-  inMemorySession = sessionData;
-  inMemorySessionPath = filePath;
+  volatileSessions.set(filePath, sessionData);
   try {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -216,6 +214,7 @@ function saveSecureSession(app, sessionData) {
     if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
       const encrypted = safeStorage.encryptString(JSON.stringify(sessionData));
       fs.writeFileSync(filePath, encrypted);
+      volatileSessions.delete(filePath);
     } else {
       console.warn("[AuthDesktop] safeStorage indisponível; sessão mantida apenas em memória (sem gravação em texto claro).");
     }
@@ -228,20 +227,21 @@ function saveSecureSession(app, sessionData) {
   } catch (err) {
     console.warn("[AuthDesktop] Falha ao persistir sessão segura:", err?.message || err);
   }
+  if (volatileSessions.has(filePath)) {
+    try { fs.rmSync(filePath, { force: true }); } catch (_) {}
+  }
 }
 
 function readSecureSession(app) {
   try {
     const filePath = getAuthSessionFilePath(app);
-    if (!fs.existsSync(filePath)) return inMemorySessionPath === filePath ? inMemorySession : null;
+    if (volatileSessions.has(filePath)) return volatileSessions.get(filePath);
+    if (!fs.existsSync(filePath)) return null;
 
     if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
       const buffer = fs.readFileSync(filePath);
       const decrypted = safeStorage.decryptString(buffer);
-      const parsed = JSON.parse(decrypted);
-      inMemorySession = parsed;
-      inMemorySessionPath = filePath;
-      return parsed;
+      return JSON.parse(decrypted);
     }
   } catch (err) {
     console.warn("[AuthDesktop] Falha ao ler sessão segura:", err?.message || err);
@@ -251,15 +251,16 @@ function readSecureSession(app) {
 
 function clearSecureSession(app) {
   const filePath = getAuthSessionFilePath(app);
-  if (inMemorySessionPath === filePath) {
-    inMemorySession = null;
-    inMemorySessionPath = null;
-  }
+  // Um logout continua válido neste processo mesmo se a remoção falhar.
+  volatileSessions.set(filePath, null);
   try {
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    fs.rmSync(filePath, { force: true });
+    volatileSessions.delete(filePath);
     const legacyFile = path.join(path.dirname(filePath), "auth-session.json");
     if (fs.existsSync(legacyFile)) fs.unlinkSync(legacyFile);
-  } catch (_) {}
+  } catch (err) {
+    console.warn("[AuthDesktop] Falha ao remover sessão local:", err.message);
+  }
 }
 
 function clearLocalEntitlements(app) {

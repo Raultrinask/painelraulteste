@@ -198,3 +198,50 @@ test("session and paid cache are isolated by profile", (t) => {
   clearSecureSession(appA);
   assert.equal(checkEntitlement("cleanup.deep_scan", appA, publicKey).allowed, false);
 });
+
+test("arquivo antigo inacessível não substitui a sessão em memória", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-stale-"));
+  const app = { getPath: () => dir };
+  const file = path.join(dir, "auth-session-secure.dat");
+  fs.writeFileSync(file, "stale");
+  const remove = fs.rmSync;
+  t.mock.method(fs, "rmSync", (target, options) => {
+    if (target === file) throw new Error("locked");
+    return remove(target, options);
+  });
+  t.after(() => {
+    t.mock.restoreAll();
+    clearSecureSession(app);
+    remove(dir, { recursive: true, force: true });
+  });
+  activateSession(app, "current");
+  assert.equal(readSecureSession(app)?.sessionToken, "session-current");
+  clearSecureSession(app);
+  assert.equal(readSecureSession(app), null);
+});
+
+test("resposta positiva sem benefícios assinados mantém feedback em validação", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-feedback-"));
+  const app = { getPath: () => dir };
+  const env = process.env.NODE_ENV;
+  t.after(() => {
+    if (env === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = env;
+    clearSecureSession(app);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  process.env.NODE_ENV = "production";
+  activateSession(app, "feedback");
+  t.mock.method(require("../src/electron/handlers/authDesktop.cjs"), "ensureLocalBackendRunning", async () => true);
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+  const handlers = {};
+  require("../src/electron/handlers/communityUnlock.cjs").registerCommunityUnlockHandlers({
+    handle: (name, fn) => { handlers[name] = fn; },
+  }, app);
+  const result = await handlers["unlock:submit-request"](null, {
+    discordTag: "tester", messageLink: "123456789012345678",
+  });
+  assert.equal(result.request.status, "VALIDANDO");
+  assert.equal(result.approved, false);
+  assert.equal(result.isUnlocked, false);
+});
