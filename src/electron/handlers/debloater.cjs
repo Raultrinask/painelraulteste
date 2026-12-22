@@ -61,6 +61,10 @@ module.exports = {
         return { ok: false, success: false, error: "Identificadores de aplicativo inválidos." };
       }
 
+      if (!require("./entitlements.cjs").checkEntitlement("debloater.advanced_removal", (process.versions.electron ? require("electron").app : undefined))?.allowed) {
+        return { ok: false, success: false, vipRequired: true, error: "A remoção avançada requer VIP." };
+      }
+
       try {
         const scriptPath = getScriptPath("uninstall-debloater.ps1");
         if (!scriptPath) {
@@ -83,7 +87,7 @@ module.exports = {
         const result = JSON.parse(String(stdout || "{}").trim().replace(/^\uFEFF/, ""));
         const failed = Array.isArray(result.failed) ? result.failed : [];
         const removed = Array.isArray(result.appsRemoved) ? result.appsRemoved : [];
-        const ok = Boolean(result.ok && failed.length === 0) || removed.length > 0;
+        const ok = Boolean(result.ok && failed.length === 0);
         const errors = failed.map((item) => item.error).filter(Boolean).join("; ");
 
         return {

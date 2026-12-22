@@ -151,6 +151,15 @@ if ($Action -eq 'Scan') {
 $payload = Read-Payload
 $backupDir = [string]$payload.backupDir
 if (-not [IO.Path]::IsPathRooted($backupDir)) { throw 'Pasta de backup inválida.' }
+# Não aceite o diretório do perfil se a detecção de privilégios no painel falhar.
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $common = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
+    $root = Join-Path $common 'Raul Otimizacao Secure\uninstaller'
+    if (![IO.Path]::GetFullPath($backupDir).StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A restauração elevada exige uma cópia protegida.'
+    }
+}
 $manifestPath = Join-Path $backupDir 'registry.json'
 
 if ($Action -eq 'Remove') {
@@ -169,7 +178,7 @@ if ($Action -eq 'Remove') {
                 $key.Dispose()
                 $file = Join-Path $backupDir "$index.reg"
                 if ((Invoke-Reg @('export', $path, $file, '/y', '/reg:64')) -ne 0 -or -not (Test-Path -LiteralPath $file)) { throw 'Não foi possível copiar a chave antes de remover.' }
-                $entry = [PSCustomObject]@{ kind = 'key'; path = $path; file = "$index.reg" }
+                $entry = [PSCustomObject]@{ kind = 'key'; path = $path; file = "$index.reg"; hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
             } elseif ($item.kind -eq 'value') {
                 if ($path -ne $FirewallKey -and $path -notin $RunKeys) { throw 'Valor protegido.' }
                 $name = [string]$item.name
@@ -212,6 +221,7 @@ foreach ($entry in @(Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 
         if ($entry.kind -eq 'key') {
             if (-not (Test-RemovableKey $entry.path) -or $entry.file -notmatch '^\d+\.reg$') { throw 'Cópia inválida.' }
             $file = Join-Path $backupDir $entry.file
+            if (!$entry.hash -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.hash) { throw 'Cópia alterada ou antiga.' }
             # O arquivo só pode conter a chave registrada no manifesto.
             $full = ($entry.path -replace '^HKLM\\', 'HKEY_LOCAL_MACHINE\') -replace '^HKCU\\', 'HKEY_CURRENT_USER\'
             foreach ($line in [IO.File]::ReadAllLines($file)) {
@@ -222,6 +232,7 @@ foreach ($entry in @(Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 
             }
             if ((Invoke-Reg @('import', $file, '/reg:64')) -ne 0) { throw 'O Windows recusou a restauração.' }
         } else {
+            if ($entry.kind -ne 'value' -or $entry.type -notin @('String', 'ExpandString')) { throw 'Valor inválido.' }
             if ($entry.path -ne $FirewallKey -and $entry.path -notin $RunKeys) { throw 'Cópia inválida.' }
             $key = Open-Key $entry.path $true
             if (-not $key) { throw 'Chave indisponível.' }

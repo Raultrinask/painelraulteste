@@ -221,10 +221,9 @@ export default function WindowsComponents() {
       });
       dropRead("components:list");
 
+      if (Array.isArray(res?.components)) setComponents(res.components);
+      if (Array.isArray(res?.results)) setSelectedIds(new Set(res.results.filter(r => !r.ok).map(r => r.id)));
       if (res?.ok) {
-        if (Array.isArray(res.components)) {
-          setComponents(res.components);
-        }
         setActionAlert({
           type: "success",
           title: "Instalação Concluída",

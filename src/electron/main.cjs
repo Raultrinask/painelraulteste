@@ -10,6 +10,13 @@ const execFilePromise = util.promisify(execFile);
 // ========================================================
 // CONTROLE DE INSTÂNCIA ÚNICA (SINGLE INSTANCE LOCK)
 // ========================================================
+if (process.platform === "win32") {
+  const shellPath = require("./handlers/_powershell.cjs").getPowerShellPath();
+  const root = path.resolve(path.dirname(shellPath), "../../..");
+  process.env.SystemRoot = process.env.WINDIR = root;
+  process.env.PSModulePath = path.join(path.dirname(shellPath), "Modules");
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   console.log("[Electron] Outra instância do Raul Otimização já está em execução. Encerrando duplicata.");

@@ -168,7 +168,7 @@ test("cancel aborts the initial metadata request and releases the download lock"
   }
 });
 
-test("Windows: painel sem assinatura atualiza pelo SHA-256; painel assinado exige o mesmo certificado", { skip: process.platform !== "win32", timeout: 120_000 }, async () => {
+test("Windows: painel sem assinatura bloqueia a execução mesmo com SHA-256 correto; painel assinado exige o mesmo certificado", { skip: process.platform !== "win32", timeout: 120_000 }, async () => {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "raul-updater-")));
   const setup = path.join(dir, "setup.exe");
   const marker = path.join(dir, "abriu.txt");
@@ -187,9 +187,8 @@ test("Windows: painel sem assinatura atualiza pelo SHA-256; painel assinado exig
     await assert.rejects(launchVerifiedInstaller(setup, digest, bytes.length, process.execPath), /bloqueada/);
     assert.equal(fs.existsSync(marker), false);
 
-    await launchVerifiedInstaller(setup, digest, bytes.length, unsignedPanel);
-    for (let i = 0; i < 50 && !fs.existsSync(marker); i += 1) await new Promise((resolve) => setTimeout(resolve, 200));
-    assert.equal(fs.existsSync(marker), true, "o instalador verificado abre");
+    await assert.rejects(launchVerifiedInstaller(setup, digest, bytes.length, unsignedPanel), /bloqueada/);
+    assert.equal(fs.existsSync(marker), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }

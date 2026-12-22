@@ -83,6 +83,13 @@ function registerUninstallerHandlers(ipcMain, getScriptPath, _getWin, deps = {})
   const trashItem = deps.trashItem || ((target) => electron().shell.trashItem(target));
   const userData = () => deps.userData || electron().app.getPath("userData");
   const isAdmin = deps.isAdmin || (() => require("./_runner.cjs").checkIsAdmin());
+  async function backupDirectory(id, create = false) {
+    const profile = crypto.createHash("sha256").update(userData()).digest("hex");
+    if (await isAdmin()) {
+      return require("./backupManager.cjs").uninstallerDirectory(profile, id, create);
+    }
+    return path.join(userData(), "desinstalador-copias", id || "");
+  }
   const canRemoveLeftovers = deps.canRemoveLeftovers ||
     (() => require("./entitlements.cjs").checkEntitlement(LEFTOVERS_ENTITLEMENT, electron().app)?.allowed === true);
   const createRestorePoint = deps.createRestorePoint ||
@@ -229,7 +236,7 @@ function registerUninstallerHandlers(ipcMain, getScriptPath, _getWin, deps = {})
     return exclusive(async () => {
       const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
       const backupId = `${stamp}-${crypto.randomBytes(3).toString("hex")}`;
-      const backupDir = path.join(userData(), "desinstalador-copias", backupId);
+      const backupDir = await backupDirectory(backupId, true);
       const outcome = new Map();
 
       const registry = items.filter((item) => item.kind === "key" || item.kind === "value");
@@ -276,7 +283,7 @@ function registerUninstallerHandlers(ipcMain, getScriptPath, _getWin, deps = {})
   });
 
   ipcMain.handle("uninstaller:backups", async () => {
-    const root = path.join(userData(), "desinstalador-copias");
+    const root = await backupDirectory();
     const names = (await fs.promises.readdir(root).catch(() => [])).filter((name) => BACKUP_ID.test(name)).sort().reverse().slice(0, 20);
     const items = [];
     for (const id of names) {
@@ -289,10 +296,10 @@ function registerUninstallerHandlers(ipcMain, getScriptPath, _getWin, deps = {})
   });
 
   ipcMain.handle("uninstaller:restore-registry", async (_event, payload = {}) => {
-    if (!BACKUP_ID.test(String(payload?.id || ""))) return { ok: false, error: "Cópia inválida." };
+    if (typeof payload?.id !== "string" || !BACKUP_ID.test(payload.id)) return { ok: false, error: "Cópia inválida." };
     if (payload.confirmed !== true) return { ok: false, error: "Confirme a restauração antes de continuar." };
     return exclusive(async () => {
-      const backupDir = path.join(userData(), "desinstalador-copias", payload.id);
+      const backupDir = await backupDirectory(payload.id);
       if (!fs.existsSync(path.join(backupDir, "registry.json"))) return { ok: false, error: "Esta remoção não tem cópia do registro." };
       const result = await runScript(getScriptPath("leftovers.ps1"), ["-Action", "Restore"], { input: { backupDir }, timeout: 120_000 });
       if (!result.ok) return { ok: false, restored: result.restored, error: `Parte do registro não voltou: ${[].concat(result.failed || []).join("; ")}` };

@@ -2,7 +2,7 @@ name: Security and regression validation
 on:
   push:
     branches:
-      - security/hardening-upstream-v7-6-7
+      - 'security/**'
   pull_request:
   workflow_dispatch:
 

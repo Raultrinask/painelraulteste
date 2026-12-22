@@ -290,3 +290,33 @@ test("a correção exige um identificador emitido pelo último diagnóstico do R
   assert.equal(result.changed, 0);
   assert.equal(calls, 0);
 });
+
+test("IPC bloqueia remoção e instalação sem direito VIP antes de executar comandos", async () => {
+  const handlers = new Map();
+  const ipc = { handle: (name, fn) => handlers.set(name, fn) };
+  registerDebloaterHandlers(ipc, () => assert.fail("script não autorizado"));
+  require("../src/electron/handlers/windowsComponents.cjs").registerWindowsComponentsHandlers(ipc);
+  assert.equal((await handlers.get("debloater:remove")({}, ["Microsoft.Xbox"])).vipRequired, true);
+  assert.equal((await handlers.get("components:install")({}, { componentIds: ["openal"] })).vipRequired, true);
+});
+
+test("Rede exige confirmação de adaptador, MTU, TCP, NIC e QoS", () => {
+  const { confirmNetworkState } = require("../src/electron/handlers/networkOptimizer.cjs");
+  const expected = { ifIndex: 3, adapterName: "LAN", mtu: 1500, tcp: { rss: "enabled" },
+    nicProperties: [{ key: "eee", supported: true, registryValue: "0" }], qos: ["game.exe"] };
+  const status = { ...expected, ok: true, qosPolicies: [{ appPath: "game.exe", dscp: 46 }] };
+  confirmNetworkState(status, expected);
+  for (const patch of [{ ok: false }, { adapterName: "VPN" }, { mtu: 1492 }, { tcp: {} }, { nicProperties: [] }, { qosPolicies: [] }]) {
+    assert.throws(() => confirmNetworkState({ ...status, ...patch }, expected), /preservada/);
+  }
+});
+
+test("Windows: caminho do PowerShell independe do ambiente herdado", { skip: process.platform !== "win32" }, () => {
+  const modulePath = require.resolve("../src/electron/handlers/_powershell.cjs");
+  const trusted = require(modulePath).getPowerShellPath();
+  const actual = require("node:child_process").execFileSync(process.execPath,
+    ["-e", "process.stdout.write(require(process.argv[1]).getPowerShellPath())", modulePath],
+    { encoding: "utf8", env: { ...process.env, SystemRoot: "C:\\invalido", WINDIR: "C:\\invalido", PATH: "" } });
+  assert.equal(actual, trusted);
+  assert.ok(require("node:path").isAbsolute(actual));
+});
