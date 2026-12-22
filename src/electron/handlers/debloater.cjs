@@ -61,7 +61,8 @@ module.exports = {
         return { ok: false, success: false, error: "Identificadores de aplicativo inválidos." };
       }
 
-      if (!require("./entitlements.cjs").checkEntitlement("debloater.advanced_removal", (process.versions.electron ? require("electron").app : undefined))?.allowed) {
+      const app = process.versions.electron ? require("electron").app : undefined;
+      if (require("./entitlements.cjs").checkEntitlement("debloater.advanced_removal", app)?.allowed !== true) {
         return { ok: false, success: false, vipRequired: true, error: "A remoção avançada requer VIP." };
       }
 

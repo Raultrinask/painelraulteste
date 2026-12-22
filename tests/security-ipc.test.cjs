@@ -323,3 +323,52 @@ test("Windows: caminho do PowerShell independe do ambiente herdado", { skip: pro
   assert.equal(actual, trusted);
   assert.ok(require("node:path").isAbsolute(actual));
 });
+
+test("API e portal empacotados ignoram o ambiente e o desenvolvimento mantém a configuração local", () => {
+  const code = fs.readFileSync(require.resolve("../src/electron/handlers/_serverUrl.cjs"), "utf8");
+  const official = "https://raul-otimizacao.raul-otimizacao-cloudflare.workers.dev";
+  for (const isPackaged of [true, false]) {
+    const env = { RAUL_API_URL: "https://api.invalid/", RAUL_PORTAL_URL: "https://site.invalid/" };
+    const context = { module: {}, process: { versions: { electron: "test" }, env },
+      require: () => ({ app: { isPackaged } }) };
+    require("node:vm").runInNewContext(code, context);
+    assert.equal(context.module.exports.API_URL, isPackaged ? official : "https://api.invalid");
+    assert.equal(context.module.exports.SITE_URL, isPackaged ? official : "https://site.invalid");
+  }
+});
+
+test("OpenAL verifica a assinatura do executável extraído antes de iniciar e limpa a pasta", async (t) => {
+  const code = fs.readFileSync(require.resolve("../src/electron/handlers/windowsComponents.cjs"), "utf8");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-component-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const handlers = new Map();
+  const calls = [];
+  const execFile = () => assert.fail("processo real não permitido");
+  execFile[require("node:util").promisify.custom] = async (file, args, opts) => {
+    assert.equal(file, "mock-shell");
+    if (opts.env?.RAUL_EXTRACT_DIR) {
+      fs.writeFileSync(path.join(opts.env.RAUL_EXTRACT_DIR, "oalinst.exe"), "fixture");
+      calls.push("extract");
+    } else if (opts.env?.RAUL_SIG_PATH) {
+      assert.equal(path.basename(opts.env.RAUL_SIG_PATH), "oalinst.exe");
+      calls.push("verify");
+      return { stdout: JSON.stringify({ status: "Valid", signer: "Editor não reconhecido" }) };
+    }
+    return { stdout: "{}" };
+  };
+  const mocks = {
+    child_process: { execFile },
+    "./_powershell.cjs": { getPowerShellPath: () => "mock-shell" },
+    "./entitlements.cjs": { checkEntitlement: key => ({ allowed: key === "components.advanced_management" }) },
+    "./backupManager.cjs": { createComponentDirectory: async () => dir },
+  };
+  const context = { module: {}, require: key => mocks[key] || require(key), process, Buffer, AbortSignal,
+    fetch: async url => ({ ok: true, url, headers: new Headers(), body: new Response("fixture").body }) };
+  require("node:vm").runInNewContext(code, context);
+  context.module.exports.registerWindowsComponentsHandlers({ handle: (key, fn) => handlers.set(key, fn) });
+  const result = await handlers.get("components:install")({}, { componentIds: ["openal"] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Assinatura da Creative/);
+  assert.deepEqual(calls, ["extract", "verify"]);
+  assert.equal(fs.existsSync(dir), false);
+});

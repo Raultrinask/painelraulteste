@@ -180,3 +180,20 @@ test("Windows: restauração da aba Registro rejeita manifesto modificado antes 
   assert.equal(result.ok, false);
   assert.match(result.error, /assinatura/i);
 });
+
+test("Windows: cada instalação recebe uma pasta protegida exclusiva", {
+  skip: process.env.RAUL_TEST_NATIVE_BACKUP !== "1",
+}, async (t) => {
+  assert.equal(process.platform, "win32");
+  const { createComponentDirectory } = require("../src/electron/handlers/backupManager.cjs");
+  const folders = new Set();
+  for (let i = 0; i < 2; i++) {
+    const dir = await createComponentDirectory();
+    assert.equal(path.basename(path.dirname(dir)), "components");
+    assert.equal(path.basename(path.dirname(path.dirname(dir))), "Raul Otimizacao Secure");
+    t.after(() => fs.rmdirSync(dir));
+    assert.ok(fs.lstatSync(dir).isDirectory());
+    folders.add(dir.toLowerCase());
+  }
+  assert.equal(folders.size, 2);
+});

@@ -275,7 +275,7 @@ async function installSingleComponent(component, tempDir, notifyProgress) {
     notifyProgress(component.id, "downloading", Math.min(85, Math.max(10, percent)), `Baixando… ${percent}%`);
   });
 
-  if (!component.installType || component.installType === "directx_archive") {
+  if (component.installType !== "zip_installer") {
     const sigCheck = await verifyAuthenticodeSignature(filePath);
     if (!sigCheck.valid) {
       await fs.promises.unlink(filePath).catch(() => {});
@@ -339,8 +339,6 @@ async function installSingleComponent(component, tempDir, notifyProgress) {
       timeout: 180_000,
     });
   }
-
-
 }
 
 // ============================================================
