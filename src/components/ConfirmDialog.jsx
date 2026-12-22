@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, X } from "lucide-react";
+import ModalPortal from "./ModalPortal.jsx";
 
 export default function ConfirmDialog({
   open,
@@ -21,8 +22,9 @@ export default function ConfirmDialog({
         : "bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold";
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -69,5 +71,6 @@ export default function ConfirmDialog({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FolderOpen, Loader2, X } from "lucide-react";
+import ModalPortal from "../../components/ModalPortal.jsx";
 import { VipFeatureLock } from "../../components/VipFeatureLock.jsx";
 import { formatBytes, formatKb } from "../../lib/uninstallerView.mjs";
 
@@ -118,7 +119,8 @@ export default function UninstallFlow({ program, onClose, onChanged }) {
   const danger = `${button} bg-red-600 text-white hover:bg-red-500`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 p-4">
       <div
         ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="uninstall-flow-title"
         className={`flex max-h-[86vh] w-full flex-col rounded-2xl border border-[var(--border-color)] bg-[var(--card-background)] p-5 text-[var(--text-primary)] shadow-2xl outline-none ${wide ? "max-w-3xl" : "max-w-lg"}`}
@@ -252,5 +254,6 @@ export default function UninstallFlow({ program, onClose, onChanged }) {
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 }

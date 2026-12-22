@@ -11,7 +11,8 @@ export default function DiskPicker({ disks, counts, total, value, onChange }) {
       type="button"
       aria-pressed={value === id}
       onClick={() => onChange(id)}
-      className={`card min-w-[190px] flex-1 p-4 text-left transition-colors ${value === id ? "!border-white/60 bg-white/5" : "border-ink-800 hover:border-ink-700"}`}
+      className={`card min-w-[190px] flex-1 p-4 text-left transition-colors ${value === id ? "" : "border-ink-800 hover:border-ink-700"}`}
+      style={value === id ? { borderColor: "var(--text-primary)", boxShadow: "inset 0 0 0 1px var(--text-primary)" } : undefined}
     >
       {content}
     </button>
