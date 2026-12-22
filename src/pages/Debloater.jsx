@@ -2,6 +2,7 @@ import { panelRead, dropRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import TabLoading from "../components/TabLoading.jsx";
 import VirtualList from "../components/VirtualList.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 
 function Icon({ name, size = 18 }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true };
@@ -28,6 +29,7 @@ export default function Debloater() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [removing, setRemoving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState(null);
   const isMountedRef = useRef(true);
   const activeScan = useRef(false);
@@ -77,6 +79,7 @@ export default function Debloater() {
 
   const removeSelected = async () => {
     if (!window.api || selected.size === 0) return;
+    setConfirming(false);
     setRemoving(true);
     setMessage(null);
     try {
@@ -162,7 +165,7 @@ export default function Debloater() {
           <button type="button" className="panel-scan-action" onClick={() => scan(true)} disabled={removing}>
             <Icon name="refresh" size={17}/> Escanear aplicativos
           </button>
-          <button className="btn btn-primary text-xs flex items-center gap-2" onClick={removeSelected} disabled={selected.size === 0 || removing}>
+          <button className="btn btn-primary text-xs flex items-center gap-2" onClick={() => setConfirming(true)} disabled={selected.size === 0 || removing}>
             {removing ? (
               <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" /></svg>
             ) : (
@@ -276,6 +279,16 @@ export default function Debloater() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={confirming}
+        variant="danger"
+        title={`Remover ${selected.size} ${selected.size === 1 ? "aplicativo" : "aplicativos"}?`}
+        message={apps.filter((app) => selected.has(app.id)).map((app) => app.name).join("\n")}
+        confirmLabel="Remover"
+        onConfirm={removeSelected}
+        onCancel={() => setConfirming(false)}
+      />
 
       {/* Summary */}
       <div className="card p-4 flex items-center justify-between">

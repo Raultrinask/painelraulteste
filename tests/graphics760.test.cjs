@@ -31,7 +31,8 @@ test("todos os jogos dispõem de três presets locais ou guiados",()=>{
 });
 for(const id of ["cs2","valorant","rocketleague","minecraft"]){
   test(id+" mantém arquivo e primeiro backup, detecta conflitos e jogo aberto",async t=>{
-    const dir=await fs.mkdtemp(path.join(os.tmpdir(),"graphics-"));
+    // O TEMP do Windows pode vir no formato curto (RUNNER~1); o teste usa o caminho completo.
+    const dir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"graphics-")));
     t.after(()=>fs.rm(dir,{recursive:true,force:true}));
     const file=path.join(dir,"game.txt"),def=definitions[id];
     const source=specimen(def);

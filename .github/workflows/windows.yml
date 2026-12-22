@@ -1,0 +1,39 @@
+# Roda os testes em um Windows real e gera o instalador para conferência. Não publica nada.
+name: Windows
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  testes:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - run: npx vite build
+      - run: npm test
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run package -- --publish never
+      - shell: pwsh
+        run: Get-FileHash dist-electron/Painel-Otimizador-Setup-*.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: dist-electron/Painel-Otimizador-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
