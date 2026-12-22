@@ -3,7 +3,8 @@ const assert=require("node:assert/strict");
 const os=require("node:os"),path=require("node:path"),fs=require("node:fs/promises");
 const {createDiscovery,resolveInstall}=require("../src/electron/handlers/gameDiscovery.cjs");
 async function fixture(t){
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),"discovery-"));
+  // O TEMP do Windows pode vir no formato curto (RUNNER~1); o teste usa o caminho completo.
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"discovery-")));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const drives=["diskA","diskB"].map(d=>path.join(root,d));
   const add=async(...parts)=>{
