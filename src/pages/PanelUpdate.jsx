@@ -209,7 +209,7 @@ export default function PanelUpdate() {
             </div>
             {downloaded && (
               <p className="text-[10.5px] text-[var(--text-muted)] leading-relaxed">
-                O painel confere novamente o SHA-256 antes de abrir o instalador. Se o Windows avisar que o arquivo ou editor não é confiável, cancele a instalação e confirme a origem com o desenvolvedor.
+                O painel confere novamente o SHA-256 antes de abrir o instalador. O painel ainda não tem assinatura digital: se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e depois em "Executar assim mesmo".
               </p>
             )}
           </div>

@@ -222,8 +222,9 @@ async function downloadLatest(app, getWin) {
 }
 
 // Mantenha o arquivo aberto sem compartilhamento de escrita ou exclusão até
-// o Windows criar o processo. A assinatura deve ser a mesma do painel instalado.
-async function launchSignedInstaller(file, digest, size) {
+// o Windows criar o processo. Painel assinado só aceita instalador com o mesmo
+// certificado. Enquanto o painel não tiver assinatura, vale o SHA-256 publicado.
+async function launchVerifiedInstaller(file, digest, size, panelExe = process.execPath) {
   const shell = getPowerShellPath();
   if (process.platform !== "win32" || !path.isAbsolute(shell)) {
     throw new Error("Não foi possível validar a assinatura do instalador no Windows.");
@@ -244,7 +245,9 @@ async function launchSignedInstaller(file, digest, size) {
       }
       $panel = Get-AuthenticodeSignature -LiteralPath $env:RAUL_UPDATE_APP
       $setup = Get-AuthenticodeSignature -LiteralPath $file
-      if ($panel.Status -ne 'Valid' -or $setup.Status -ne 'Valid' -or
+      if ($panel.Status -eq 'NotSigned') {
+        if ($setup.Status -notin @('NotSigned', 'Valid')) { throw 'Assinatura inválida' }
+      } elseif ($panel.Status -ne 'Valid' -or $setup.Status -ne 'Valid' -or
           !$panel.SignerCertificate -or !$setup.SignerCertificate -or
           $panel.SignerCertificate.GetRawCertDataString() -ne $setup.SignerCertificate.GetRawCertDataString()) {
         throw 'Assinatura inválida'
@@ -257,7 +260,7 @@ async function launchSignedInstaller(file, digest, size) {
   const { stdout } = await execFile(shell, ["-NoProfile", "-NonInteractive", "-Command", script], {
     windowsHide: true, timeout: 90000, cwd: path.dirname(shell),
     env: { ...process.env, PSModulePath: path.join(path.dirname(shell), "Modules"),
-      RAUL_UPDATE_APP: process.execPath, RAUL_UPDATE_FILE: file,
+      RAUL_UPDATE_APP: panelExe, RAUL_UPDATE_FILE: file,
       RAUL_UPDATE_HASH: digest, RAUL_UPDATE_SIZE: String(size) },
   }).catch(() => { throw new Error("Instalação bloqueada. Verifique a integridade e a assinatura digital do painel e do instalador."); });
   if (stdout.trim() !== "STARTED") throw new Error("O Windows não confirmou a instalação.");
@@ -324,7 +327,7 @@ function registerPanelUpdateHandlers(ipcMain, app, getWin) {
       if (verifiedBytes !== state.size || hash.digest("hex") !== state.digest) {
         throw new Error("Integridade do instalador comprometida. Baixe novamente.");
       }
-      await launchSignedInstaller(file, state.digest, state.size);
+      await launchVerifiedInstaller(file, state.digest, state.size);
       launched = true;
       // Consume the verified installer before reporting success, preventing a
       // second IPC launch during the interval before the application closes.
@@ -345,4 +348,4 @@ function registerPanelUpdateHandlers(ipcMain, app, getWin) {
   });
 }
 
-module.exports = { registerPanelUpdateHandlers, compareVersions, pickInstaller };
+module.exports = { launchVerifiedInstaller, registerPanelUpdateHandlers, compareVersions, pickInstaller };

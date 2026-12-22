@@ -126,5 +126,6 @@ jobs:
           node node_modules/electron/install.js
           node_modules/.bin/electron.cmd --version
           npm run package -- --publish never
-          test -s dist-electron/Painel-Otimizador-Setup-7.6.7.exe
-          sha256sum dist-electron/Painel-Otimizador-Setup-7.6.7.exe
+          version="$(node -p "require('./package.json').version")"
+          test -s "dist-electron/Painel-Otimizador-Setup-$version.exe"
+          sha256sum "dist-electron/Painel-Otimizador-Setup-$version.exe"

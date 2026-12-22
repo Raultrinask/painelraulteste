@@ -254,10 +254,13 @@ test("operações privilegiadas não usam scripts de rede temporários nem Winge
   assert.match(winget, /Microsoft\.DesktopAppInstaller_8wekyb3d8bbwe/);
   assert.match(winget, /Get-AuthenticodeSignature/);
   assert.doesNotMatch(winget, /(?:Get-Command|&) winget\.exe/i);
-  for (const script of ["scan-uninstaller", "uninstall-program"]) {
-    const code = read("resources/scripts/" + script + ".ps1");
-    assert.match(code, /!\$principal\.IsInRole[^\n]*Administrator[^\n]*\r?\n\s*\$RegistryPaths \+= "HKCU/);
-  }
+  // Programas do perfil aparecem na lista, mas o comando deles nunca herda a elevação do painel.
+  assert.match(read("resources/scripts/scan-uninstaller.ps1"), /"HKCU:/);
+  const uninstall = read("resources/scripts/uninstall-program.ps1");
+  assert.match(uninstall, /if \(\$isAdmin -and \$fromProfile\) \{\s*\$exitCode = Invoke-WithoutElevation/);
+  assert.match(uninstall, /-RunLevel Limited/);
+  assert.equal((uninstall.match(/Start-Process @procArgs/g) || []).length, 1);
+  assert.doesNotMatch(uninstall, /Get-Command/);
 });
 
 test("IPC aceita apenas o quadro principal do painel ativo", () => {

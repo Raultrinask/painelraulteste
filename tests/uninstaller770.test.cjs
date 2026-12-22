@@ -141,7 +141,7 @@ test("Windows: desinstala, acha as sobras, remove o que foi marcado e restaura o
   const createProgram = (withUninstaller) => {
     for (const dir of [install, data, neighbour]) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "ação.txt"), "x".repeat(2048)); }
     const bat = path.join(install, "uninstall.cmd");
-    if (withUninstaller) fs.writeFileSync(bat, `@reg delete "${uninstallKey}" /f >nul\r\n@exit /b 0\r\n`);
+    if (withUninstaller) fs.writeFileSync(bat, `@reg delete "${uninstallKey}" /f >nul\r\n@schtasks /query /fo csv /nh > "${path.join(userData, "tarefas.csv")}"\r\n@exit /b 3010\r\n`);
     else fs.rmSync(bat, { force: true });
     for (const [n, v] of [["DisplayName", name], ["Publisher", `${tag} Fabricante`], ["InstallLocation", install], ["UninstallString", `"${bat}"`]]) reg("add", uninstallKey, "/v", n, "/d", v, "/f");
     reg("add", `${vendor}\\${name}`, "/v", "Configuração", "/d", "olá", "/f");
@@ -165,6 +165,12 @@ test("Windows: desinstala, acha as sobras, remove o que foi marcado e restaura o
 
     const removed = await call("uninstall", { key: program.key, confirmed: true });
     assert.equal(removed.status, "removed", JSON.stringify(removed));
+    assert.equal(removed.needsRestart, true, "o código de saída chega ao painel");
+    let elevated = true;
+    try { execFileSync("net.exe", ["session"], { stdio: "pipe" }); } catch (_) { elevated = false; }
+    const tasks = fs.readFileSync(path.join(userData, "tarefas.csv"), "utf8");
+    assert.equal(tasks.includes("RaulOtimizacao-Desinstalar-"), elevated, "como administrador, roda pela tarefa sem elevação");
+    assert.equal(execFileSync("schtasks.exe", ["/query", "/fo", "csv", "/nh"], { encoding: "utf8" }).includes("RaulOtimizacao-Desinstalar-"), false, "a tarefa temporária é removida");
 
     const found = await call("leftovers", { key: program.key });
     assert.equal(found.ok, true, JSON.stringify(found));

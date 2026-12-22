@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { registerPanelUpdateHandlers, pickInstaller, compareVersions } = require("../src/electron/handlers/panelUpdate.cjs");
+const { execFileSync } = require("node:child_process");
+const { launchVerifiedInstaller, registerPanelUpdateHandlers, pickInstaller, compareVersions } = require("../src/electron/handlers/panelUpdate.cjs");
 const url = "https://github.com/Raultrinask/painelraulteste/releases/download/v7.6.7/Painel-Otimizador-Setup-7.6.7.exe";
 
 test("updater rejects absent or invalid digest, size, and external URLs", () => {
@@ -164,5 +165,32 @@ test("cancel aborts the initial metadata request and releases the download lock"
     assert.equal((await handlers.get("panel-update:check")()).downloading, false);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("Windows: painel sem assinatura atualiza pelo SHA-256; painel assinado exige o mesmo certificado", { skip: process.platform !== "win32", timeout: 120_000 }, async () => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "raul-updater-")));
+  const setup = path.join(dir, "setup.exe");
+  const marker = path.join(dir, "abriu.txt");
+  try {
+    // Executável de teste sem assinatura: só grava um arquivo ao lado dele.
+    execFileSync("powershell.exe", ["-NoProfile", "-Command",
+      "Add-Type -OutputType ConsoleApplication -OutputAssembly $env:OUT -TypeDefinition 'public class P { public static void Main() { System.IO.File.WriteAllText(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, \"abriu.txt\"), \"ok\"); } }'"],
+    { env: { ...process.env, OUT: setup } });
+    const bytes = fs.readFileSync(setup);
+    const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+    const unsignedPanel = path.join(dir, "painel.exe");
+    fs.copyFileSync(setup, unsignedPanel);
+
+    await assert.rejects(launchVerifiedInstaller(setup, "0".repeat(64), bytes.length, unsignedPanel), /bloqueada/);
+    // O node.exe oficial é assinado e faz o papel de um painel assinado.
+    await assert.rejects(launchVerifiedInstaller(setup, digest, bytes.length, process.execPath), /bloqueada/);
+    assert.equal(fs.existsSync(marker), false);
+
+    await launchVerifiedInstaller(setup, digest, bytes.length, unsignedPanel);
+    for (let i = 0; i < 50 && !fs.existsSync(marker); i += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(fs.existsSync(marker), true, "o instalador verificado abre");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 });
