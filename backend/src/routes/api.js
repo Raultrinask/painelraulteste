@@ -488,6 +488,7 @@ function createApiRouter(customDb = null, options = {}) {
 
         if (!record && query.state && query.code_challenge) {
           const created = authService.requestDeviceCode({
+            clientIp: req.clientIp,
             deviceName: query.machine_name ? String(query.machine_name).slice(0, 80) : "Desktop Windows",
             machineGuid: query.hwid ? String(query.hwid).slice(0, 128) : null,
             codeChallenge: String(query.code_challenge),
@@ -573,6 +574,12 @@ function createApiRouter(customDb = null, options = {}) {
           );
         }
 
+        // Um único desafio OAuth ativo por pedido. Descarte também os pedidos já removidos.
+        for (const [state, entry] of oauthStates) {
+          if (entry.deviceCode === record.code || db.getDeviceAuthorization(entry.deviceCode)?.status !== "PENDING") {
+            oauthStates.delete(state);
+          }
+        }
         if (oauthStates.size >= 2000) {
           return sendHtml(
             503,
@@ -637,7 +644,7 @@ function createApiRouter(customDb = null, options = {}) {
           redirectUri: entry.redirectUri,
         });
 
-        const confirm = authService.confirmDeviceCode(entry.deviceCode, user.id);
+        const confirm = authService.confirmDeviceCode(entry.deviceCode, user.id, { rotateCode: true });
         if (!confirm?.ok) {
           return sendHtml(
             400,
@@ -655,13 +662,13 @@ function createApiRouter(customDb = null, options = {}) {
           entry.redirectPort <= 65535 &&
           entry.desktopState
         ) {
-          const callbackUrl = `http://127.0.0.1:${entry.redirectPort}/callback?code=${encodeURIComponent(entry.deviceCode)}&state=${encodeURIComponent(entry.desktopState)}`;
-          res.writeHead(302, { Location: callbackUrl, "Cache-Control": "no-store" });
+          const callbackUrl = `http://127.0.0.1:${entry.redirectPort}/callback?code=${encodeURIComponent(confirm.code)}&state=${encodeURIComponent(entry.desktopState)}`;
+          res.writeHead(302, { Location: callbackUrl, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
           res.end();
           return;
         }
 
-        const deepLink = `rauloptimizer://auth?code=${encodeURIComponent(entry.deviceCode)}&state=${encodeURIComponent(entry.desktopState || "")}`;
+        const deepLink = `rauloptimizer://auth?code=${encodeURIComponent(confirm.code)}&state=${encodeURIComponent(entry.desktopState || "")}`;
         return sendHtml(
           200,
           renderHtmlPage({
@@ -705,6 +712,7 @@ function createApiRouter(customDb = null, options = {}) {
       if (pathname === "/api/auth/device-code" && method === "POST") {
         const { deviceName, machineGuid, codeChallenge, state, redirectPort } = body || {};
         const authData = authService.requestDeviceCode({
+          clientIp: req.clientIp,
           deviceName,
           machineGuid,
           codeChallenge,
@@ -840,7 +848,7 @@ function createApiRouter(customDb = null, options = {}) {
           rawPayload: parsedBody,
           signature,
           rawBody,
-          timestamp: headers["x-webhook-timestamp"] || parsedBody.timestamp || null,
+          timestamp: parsedBody.timestamp ?? headers["x-webhook-timestamp"] ?? null,
         });
 
         const statusCode = result.ok
@@ -974,8 +982,17 @@ function createApiRouter(customDb = null, options = {}) {
 
       return sendJson(404, { ok: false, error: `Rota não encontrada: ${pathname}` });
     } catch (err) {
-      console.error("[API Router Erro]:", err?.message || err);
       if (res.headersSent || res.writableEnded) return;
+      if (err?.code === "INVALID_DEVICE_REQUEST") {
+        return sendJson(400, { ok: false, error: err.message });
+      }
+      if (err?.code === "PAIRING_LIMIT") {
+        return sendJson(429, { ok: false, error: err.message });
+      }
+      if (err?.code === "DEVICE_CAPACITY") {
+        return sendJson(503, { ok: false, error: err.message });
+      }
+      console.error("[API Router Erro]:", err?.message || err);
       return sendJson(500, { ok: false, error: "Erro interno no servidor." });
     }
   };

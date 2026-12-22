@@ -36,6 +36,7 @@ const mockIpcMain = {
 };
 
 const entitlements = require("../src/electron/handlers/entitlements.cjs");
+const { saveSecureSession, clearSecureSession } = require("../src/electron/handlers/authDesktop.cjs");
 const communityUnlock = require("../src/electron/handlers/communityUnlock.cjs");
 const {
   getMachineGuid,
@@ -54,7 +55,13 @@ async function invoke(channel, ...args) {
 }
 
 function signUnlockState(fields) {
-  const canonical = entitlements.canonicalizeEntitlementPayload(fields);
+  const signedFields = {
+    userId: fields.userId,
+    plan: fields.plan,
+    hasCommunityFeedback: fields.hasCommunityFeedback,
+    updatedAt: fields.updatedAt,
+  };
+  const canonical = entitlements.canonicalizeEntitlementPayload(signedFields);
   const _sig = crypto.sign(null, Buffer.from(canonical, "utf8"), privateKey).toString("base64");
   return { ...fields, _sig };
 }
@@ -138,7 +145,7 @@ async function runAsyncTest(name, fn) {
       assert.strictEqual(isCommunityUnlocked(mockApp), false);
     });
 
-    await runAsyncTest("Desbloqueio assinado com Ed25519 libera comunidade (RAM/BIOS) + antifraude", async () => {
+    await runAsyncTest("Estado local com campos fora da assinatura não libera comunidade", async () => {
       const machineGuid = getMachineGuid();
       const stateDir = path.join(tmpDir, "supremacy-unlock");
       fs.mkdirSync(stateDir, { recursive: true });
@@ -158,12 +165,12 @@ async function runAsyncTest(name, fn) {
       fs.writeFileSync(stateFilePath, JSON.stringify(validState), "utf8");
 
       const okState = readUnlockState(mockApp);
-      assert.strictEqual(okState.isUnlocked, true);
-      assert.strictEqual(okState.status, "APROVADO");
+      assert.strictEqual(okState.isUnlocked, false);
+      assert.strictEqual(okState.status, "BLOQUEADO");
 
       const recheck = await invoke("unlock:recheck-status");
-      assert.strictEqual(recheck.isUnlocked, true);
-      assert.strictEqual(isCommunityUnlocked(mockApp), true);
+      assert.strictEqual(recheck.isUnlocked, false);
+      assert.strictEqual(isCommunityUnlocked(mockApp), false);
 
       // Tampering 1: outro machineGuid
       fs.writeFileSync(stateFilePath, JSON.stringify({ ...validState, machineGuid: "forged-guid" }), "utf8");
@@ -190,6 +197,7 @@ async function runAsyncTest(name, fn) {
         hasCommunityFeedback: true,
         updatedAt: new Date().toISOString(),
       });
+      saveSecureSession(mockApp, { sessionToken: "community-session", user: { id: bundle.userId } });
       const saveRes = entitlements.saveVerifiedEntitlements(bundle, mockApp, publicKey);
       assert.strictEqual(saveRes.ok, true);
 
@@ -208,6 +216,7 @@ async function runAsyncTest(name, fn) {
     console.log(`RELATÓRIO DE EXECUÇÃO: ${passedTests}/${totalTests} TESTES APROVADOS COM SUCESSO!`);
     console.log("============================================================\n");
   } finally {
+    clearSecureSession(mockApp);
     if (prevPublicKeyEnv === undefined) delete process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY;
     else process.env.RAUL_ENTITLEMENTS_PUBLIC_KEY = prevPublicKeyEnv;
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -141,7 +141,7 @@ test("handlers IPC rejeitam payloads de injeção e traversal sem executar coman
     );
     const restoreTampered = await restoreBackupItem(backupDir, "services", { customDir: tmpRoot });
     assert.equal(restoreTampered.ok, false);
-    assert.ok(restoreTampered.error.includes("SHA-256"));
+    assert.match(restoreTampered.error || restoreTampered.message, /SHA-256|assinatura|autentic/i);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -228,4 +228,65 @@ test("Block 5: parseDiscordMessageLink, trava de apps/otimização e catálogo �
   const mainSrc = fs.readFileSync(path.resolve(__dirname, "../src/electron/main.cjs"), "utf8");
   assert.ok(optSrc.includes("optInFlight"), "optimization.cjs deve bloquear execuções simultâneas");
   assert.ok(mainSrc.includes("repairInFlight"), "main.cjs deve bloquear execuções simultâneas de system:repair");
+});
+
+test("a restauração do Registro bloqueia um manifesto legado no perfil", async (t) => {
+  const { registerRegistryHandlers } = require("../src/electron/handlers/registry.cjs");
+  const handlers = new Map();
+  registerRegistryHandlers({ handle: (name, fn) => handlers.set(name, fn) }, () => "unused");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-registry-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const backupFile = path.join(dir, "manifest.json");
+  fs.writeFileSync(backupFile, JSON.stringify({ exports: [] }));
+  const result = await handlers.get("registry:restore")({}, { backupFile });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /assinado/i);
+});
+
+test("operações privilegiadas não usam scripts de rede temporários nem Winget do PATH", () => {
+  const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  for (const handler of ["network", "networkOptimizer"]) {
+    const code = read("src/electron/handlers/" + handler + ".cjs");
+    assert.match(code, /runElevatedNetworkScript\(psScript,/);
+    assert.doesNotMatch(code, /tmpScript|Start-Process/);
+  }
+  const winget = read("resources/scripts/scan-software.ps1");
+  assert.match(winget, /Microsoft\.DesktopAppInstaller_8wekyb3d8bbwe/);
+  assert.match(winget, /Get-AuthenticodeSignature/);
+  assert.doesNotMatch(winget, /(?:Get-Command|&) winget\.exe/i);
+  // Programas do perfil aparecem na lista, mas o comando deles nunca herda a elevação do painel.
+  assert.match(read("resources/scripts/scan-uninstaller.ps1"), /"HKCU:/);
+  const uninstall = read("resources/scripts/uninstall-program.ps1");
+  assert.match(uninstall, /if \(\$isAdmin -and \$fromProfile\) \{\s*\$exitCode = Invoke-WithoutElevation/);
+  assert.match(uninstall, /-RunLevel Limited/);
+  assert.equal((uninstall.match(/Start-Process @procArgs/g) || []).length, 1);
+  assert.doesNotMatch(uninstall, /Get-Command/);
+});
+
+test("IPC aceita apenas o quadro principal do painel ativo", () => {
+  const { trustedSender, ENTRY } = require("../src/electron/interfaceLoader.cjs");
+  const frame = { url: ENTRY + "#/home" };
+  const contents = { mainFrame: frame, isDestroyed: () => false };
+  const event = { sender: contents, senderFrame: frame };
+  assert.equal(trustedSender(event, contents, __dirname), true);
+  assert.equal(trustedSender({ ...event, sender: {} }, contents, __dirname), false);
+  assert.equal(trustedSender({ ...event, senderFrame: { ...frame } }, contents, __dirname), false);
+  frame.url = "https://example.org/";
+  assert.equal(trustedSender(event, contents, __dirname), false);
+  frame.url = "http://localhost:5173/";
+  assert.equal(trustedSender(event, contents, __dirname), false);
+  assert.equal(trustedSender(event, contents, __dirname, true), true);
+});
+
+test("a correção exige um identificador emitido pelo último diagnóstico do Registro", async () => {
+  const { registerRegistryHandlers } = require("../src/electron/handlers/registry.cjs");
+  const handlers = new Map();
+  let calls = 0;
+  registerRegistryHandlers({ handle: (name, fn) => handlers.set(name, fn) }, () => { calls++; throw Error("unexpected"); });
+  const issue = { id: "unscanned", category: "startup", action: "disable-startup", fixable: true,
+    registryPath: "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", valueName: "Test", valueData: "test" };
+  const result = await handlers.get("registry:fix")({ sender: {} }, { issues: [issue] });
+  assert.equal(result.ok, false);
+  assert.equal(result.changed, 0);
+  assert.equal(calls, 0);
 });

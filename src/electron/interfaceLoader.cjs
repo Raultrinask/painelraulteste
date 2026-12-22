@@ -23,6 +23,15 @@ function allowedPage(url, root) {
   } catch { return false; }
 }
 
+function trustedSender(event, contents, root, dev = false) {
+  try {
+    const frame = event.senderFrame;
+    if (!contents || contents.isDestroyed() || event.sender !== contents ||
+        !frame || frame !== contents.mainFrame) return false;
+    return dev ? new URL(frame.url).origin === "http://localhost:5173" : allowedPage(frame.url, root);
+  } catch { return false; }
+}
+
 function assetName(url) {
   let parsed;
   try { parsed = new URL(url); } catch { return null; }
@@ -186,4 +195,4 @@ async function startInterface({win,replaceWindow,report,root,timeoutMs,retryMs=1
   }
 }
 
-module.exports = {startInterface,explainStartupFailure,registerScheme,allowedPage,serveUi,startupLog,loadInterface,ENTRY};
+module.exports = {trustedSender,startInterface,explainStartupFailure,registerScheme,allowedPage,serveUi,startupLog,loadInterface,ENTRY};

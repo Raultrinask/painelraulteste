@@ -16,6 +16,7 @@ const crypto = require("crypto");
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_AUDIT_LOGS = 5000;
+const MAX_DEVICE_AUTHORIZATIONS = 1000;
 
 function isSafeKey(key) {
   return typeof key === "string" && key.length > 0 && !FORBIDDEN_KEYS.has(key);
@@ -64,10 +65,8 @@ class Database {
     this.init();
   }
 
-  pruneExpiredRecords() {
-    const now = Date.now();
+  pruneExpiredDeviceAuthorizations(now = Date.now()) {
     let changed = false;
-
     for (const [code, record] of Object.entries(this.data.device_authorizations)) {
       const expiresMs = record?.expires_at ? new Date(record.expires_at).getTime() : NaN;
       if (!record || !Number.isFinite(expiresMs) || expiresMs < now) {
@@ -77,6 +76,12 @@ class Database {
       }
     }
 
+    return changed;
+  }
+
+  pruneExpiredRecords() {
+    const now = Date.now();
+    let changed = this.pruneExpiredDeviceAuthorizations(now);
     for (const [tokenKey, session] of Object.entries(this.data.user_sessions)) {
       const expiresMs = session?.expires_at ? new Date(session.expires_at).getTime() : NaN;
       if (!session || !Number.isFinite(expiresMs) || expiresMs < now) {
@@ -118,7 +123,9 @@ class Database {
       this.data = {
         users: toSafeTable(parsed.users),
         discord_accounts: toSafeTable(parsed.discord_accounts),
-        device_authorizations: toSafeTable(parsed.device_authorizations),
+        // Pending pairing and its one-time token belong to the same server process.
+        // Old persisted pairing records are deliberately not restored after a restart.
+        device_authorizations: Object.create(null),
         user_sessions: toSafeTable(parsed.user_sessions),
         purchases: toSafeTable(parsed.purchases),
         supremacy_feedbacks: toSafeTable(parsed.supremacy_feedbacks),
@@ -163,7 +170,7 @@ class Database {
       const serializable = {
         users: { ...this.data.users },
         discord_accounts: { ...this.data.discord_accounts },
-        device_authorizations: { ...this.data.device_authorizations },
+        device_authorizations: {},
         user_sessions: { ...this.data.user_sessions },
         purchases: { ...this.data.purchases },
         supremacy_feedbacks: { ...this.data.supremacy_feedbacks },
@@ -388,6 +395,7 @@ class Database {
 
   // --- DEVICE AUTHORIZATION (SSO & PAREAMENTO) ---
   createDeviceAuthorization({
+    clientIp,
     device_name = "Desktop-PC",
     machine_guid = null,
     codeChallenge = null,
@@ -395,6 +403,22 @@ class Database {
     redirectPort = null,
     ttlSeconds = 600,
   }) {
+    this.pruneExpiredDeviceAuthorizations();
+    if (clientIp && Object.values(this.data.device_authorizations)
+      .filter(item => item.clientIp === clientIp && item.status === "PENDING").length >= 10) {
+      throw Object.assign(new Error("Muitos logins pendentes. Aguarde antes de tentar novamente."), { code: "PAIRING_LIMIT" });
+    }
+    if (Object.keys(this.data.device_authorizations).length >= MAX_DEVICE_AUTHORIZATIONS) {
+      // Recicle o pedido anônimo mais antigo sem interromper sessões já autorizadas.
+      const entries = Object.values(this.data.device_authorizations);
+      const discard = entries.find(item => item.status === "USED") ||
+        entries.filter(item => item.status === "PENDING")
+          .reduce((oldest, item) => !oldest || item.created_at < oldest.created_at ? item : oldest, null);
+      if (!discard) {
+        throw Object.assign(new Error("Muitos pareamentos em andamento. Tente novamente em instantes."), { code: "DEVICE_CAPACITY" });
+      }
+      delete this.data.device_authorizations[discard.code];
+    }
     // Código de 16 caracteres hex (8 bytes = 64 bits de entropia)
     const code = crypto.randomBytes(8).toString("hex").toUpperCase();
     const now = Date.now();
@@ -402,6 +426,7 @@ class Database {
     const record = {
       code,
       user_id: null,
+      clientIp,
       device_name,
       machine_guid,
       code_challenge: codeChallenge || null,
@@ -413,7 +438,7 @@ class Database {
       expires_at: new Date(now + ttlSeconds * 1000).toISOString(),
     };
     this.data.device_authorizations[code] = record;
-    this.save();
+    // No anonymous pairing request may rewrite the persistent database.
     return record;
   }
 
@@ -424,7 +449,6 @@ class Database {
       record.status = "EXPIRED";
       record.session_token = null;
       this._pendingDeviceTokens.delete(code);
-      this.save();
     }
     return record;
   }
@@ -439,7 +463,7 @@ class Database {
     return null;
   }
 
-  authorizeDevice(code, userId) {
+  authorizeDevice(code, userId, { rotateCode = false } = {}) {
     const user = this.getUserById(userId);
     if (!user) {
       return { ok: false, error: "Usuário não encontrado." };
@@ -447,6 +471,15 @@ class Database {
     const auth = this.getDeviceAuthorization(code);
     if (!auth || auth.status !== "PENDING") {
       return { ok: false, error: "Código inválido, expirado ou já utilizado." };
+    }
+
+    // O código público que iniciou o OAuth nunca pode resgatar a sessão.
+    // Apenas o retorno local do navegador recebe o novo código, ainda sujeito ao PKCE.
+    if (rotateCode) {
+      delete this.data.device_authorizations[code];
+      code = crypto.randomBytes(32).toString("hex");
+      auth.code = code;
+      this.data.device_authorizations[code] = auth;
     }
 
     const sessionToken = `sess_${crypto.randomBytes(32).toString("hex")}`;
@@ -497,6 +530,12 @@ class Database {
       expires_at: expiresAt,
       created_at: new Date().toISOString(),
     };
+    // Limite por conta. Preserve as sessões recentes ao substituir as mais antigas.
+    const owned = Object.entries(this.data.user_sessions).filter(([, item]) => item.user_id === userId);
+    if (owned.length >= 32) {
+      owned.sort((a, b) => Date.parse(a[1].created_at) - Date.parse(b[1].created_at));
+      for (const [key] of owned.slice(0, owned.length - 31)) delete this.data.user_sessions[key];
+    }
     this.data.user_sessions[tokenHash] = session;
     if (persist) this.save();
     return session;

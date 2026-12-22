@@ -110,7 +110,7 @@ Prints reais do painel, na ordem do menu.
 ## 📥 Instalação
 
 1. Abra a [última versão](https://github.com/Raultrinask/painelraulteste/releases/latest) e baixe o `Painel-Otimizador-Setup-<versão>.exe`.
-2. Execute o instalador. O painel ainda não tem assinatura digital, então o Windows pode mostrar o aviso do SmartScreen: clique em **Mais informações** e depois em **Executar assim mesmo**.
+2. Baixe só por esta página e, se quiser conferir o arquivo, compare o SHA-256 dele com o que o GitHub mostra ao lado do instalador. O painel ainda não tem assinatura digital, então o Windows pode mostrar o aviso do SmartScreen: clique em **Mais informações** e depois em **Executar assim mesmo**.
 3. Abra o **Raul Otimização** como **Administrador** para liberar os ajustes de serviços, registro, energia e rede.
 
 Requisitos: Windows 10 ou 11, 64 bits.
@@ -119,13 +119,13 @@ Requisitos: Windows 10 ou 11, 64 bits.
 
 ## 🔄 Atualização
 
-Clique no ícone de **nuvem** no topo do painel. A aba **Atualização do painel** compara a sua versão com a última publicada aqui, baixa o instalador, confere o SHA-256 e abre a instalação. Suas configurações e backups continuam.
+Clique no ícone de **nuvem** no topo do painel. A aba **Atualização do painel** compara a sua versão com a última publicada aqui, exige um SHA-256 válido publicado pelo GitHub, baixa o instalador, confere a integridade no download e novamente antes de abrir a instalação. Suas configurações e backups continuam.
 
 <br>
 
 ## 🔒 Segurança
 
-- Backup completo (registro, serviços, energia e rede) com verificação SHA-256 antes de restaurar.
+- Backup completo (registro, serviços, energia e rede) com manifesto assinado no Windows e verificação SHA-256 antes de restaurar. Cópias antigas sem assinatura continuam visíveis, mas não podem ser restauradas: crie uma nova cópia autenticada e só então exclua a antiga.
 - Serviços do Windows só são alterados depois de salvar o estado anterior; serviços críticos ficam protegidos.
 - DNS conferido depois de aplicado; se o Windows não confirmar, a configuração anterior volta.
 - Licença e permissões assinadas com Ed25519.

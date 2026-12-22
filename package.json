@@ -1,6 +1,6 @@
 {
   "name": "painel-otimizador-windows",
-  "version": "7.7.0",
+  "version": "7.7.1",
   "description": "Raul Otimização — Painel profissional de limpeza, otimização e manutenção do Windows",
   "main": "src/electron/main.cjs",
   "author": "Raul Otimização",
@@ -12,30 +12,29 @@
     "dev:electron": "set ELECTRON_DEV=1&& wait-on http-get://localhost:5173 && electron .",
     "build": "vite build",
     "start": "electron .",
-    "package": "vite build && electron-builder --win nsis --x64",
-    "package:dir": "vite build && electron-builder --dir --win --x64",
+    "package": "vite build && node node_modules/electron/install.js && electron-builder --win nsis --x64",
+    "package:dir": "vite build && node node_modules/electron/install.js && electron-builder --dir --win --x64",
     "preview": "vite preview",
     "check": "node tests/static-check.cjs",
     "test": "node tests/run-all.cjs",
     "postinstall": "electron-builder install-app-deps"
   },
-  "dependencies": {},
   "devDependencies": {
-    "lucide-react": "^1.34.0",
-    "zustand": "^5.0.15",
     "@tanstack/react-virtual": "^3.14.32",
-    "@vitejs/plugin-react": "^4.3.1",
+    "@vitejs/plugin-react": "6.3.1",
     "autoprefixer": "^10.4.19",
     "concurrently": "^8.2.2",
-    "electron": "^31.3.1",
+    "electron": "45.8.2",
     "electron-builder": "^26.15.3",
+    "lucide-react": "^1.34.0",
     "postcss": "^8.4.39",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.26.0",
+    "react-router-dom": "7.18.8",
     "tailwindcss": "^3.4.7",
-    "vite": "^5.4.0",
-    "wait-on": "^7.2.0"
+    "vite": "8.4.5",
+    "wait-on": "^7.2.0",
+    "zustand": "^5.0.15"
   },
   "build": {
     "appId": "com.raul.painel-otimizador",
@@ -102,5 +101,13 @@
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true
     }
+  },
+  "overrides": {
+    "tar": "8.1.12",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    },
+    "plist": "5.0.1",
+    "minimatch@>=9 <11": "11.0.21"
   }
 }

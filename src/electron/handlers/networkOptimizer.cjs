@@ -9,7 +9,7 @@ const util = require("util");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { getPowerShellPath } = require("./_powershell.cjs");
+const { getPowerShellPath, runElevatedNetworkScript } = require("./_powershell.cjs");
 
 const execFileAsync = util.promisify(execFile);
 
@@ -216,56 +216,7 @@ async function executePowerShellScriptSafe(psScript, timeoutMs = 45000) {
       throw directErr;
     }
 
-    const token = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const tmpScript = path.join(os.tmpdir(), `netopt_run_${token}.ps1`);
-    const tmpOut = path.join(os.tmpdir(), `netopt_run_${token}.out`);
-    const escapedOut = tmpOut.replace(/\\/g, "/");
-
-    const wrappedScript = [
-      "$ErrorActionPreference = 'Stop'",
-      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
-      "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
-      "try {",
-      "  $out = & {",
-      psScript,
-      "  }",
-      `  Set-Content -Path '${escapedOut}' -Value ($out | Out-String) -Encoding utf8`,
-      "} catch {",
-      `  Set-Content -Path '${escapedOut}.err' -Value $_.Exception.Message -Encoding utf8`,
-      "  throw",
-      "}",
-    ].join("\n");
-
-    fs.writeFileSync(tmpScript, wrappedScript, "utf8");
-
-    try {
-      await execFileAsync(
-        getPowerShellPath(),
-        [
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          `Start-Process powershell -ArgumentList '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${tmpScript}"' -Verb RunAs -Wait`,
-        ],
-        { windowsHide: true, timeout: timeoutMs }
-      );
-
-      if (fs.existsSync(tmpOut)) {
-        return stripBom(fs.readFileSync(tmpOut, "utf8")).trim();
-      }
-      if (fs.existsSync(`${tmpOut}.err`)) {
-        const errData = stripBom(fs.readFileSync(`${tmpOut}.err`, "utf8")).trim();
-        throw new Error(errData || "Falha na execução privilegiada do PowerShell.");
-      }
-      throw directErr;
-    } finally {
-      try { if (fs.existsSync(tmpScript)) fs.unlinkSync(tmpScript); } catch (_) {}
-      try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch (_) {}
-      try { if (fs.existsSync(`${tmpOut}.err`)) fs.unlinkSync(`${tmpOut}.err`); } catch (_) {}
-    }
+    return runElevatedNetworkScript(psScript, timeoutMs);
   }
 }
 

@@ -150,12 +150,12 @@ export default function Recovery() {
       </section>}
       {panel==="full" && <section className={style}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">Cópias do sistema</h2><p className={muted}>Integridade SHA-256 dos arquivos do manifesto. Para gerenciar as cópias, abra Configurações → Backups.</p></div>
+          <div><h2 className="font-semibold">Cópias do sistema</h2><p className={muted}>Autenticidade do manifesto e integridade SHA-256 dos arquivos. Para gerenciar as cópias, abra Configurações → Backups.</p></div>
           <button className="btn-ghost" disabled={pending} onClick={()=>setSelection({create:true})}>Criar backup</button>
         </div>
         {!backups.length && <p className={muted}>Nenhum backup completo neste PC.</p>}
         {backups.map((b,i)=><div key={i} className="flex justify-between border-t border-white/10 py-3 text-sm">
-          <span>{when(b.at)}</span><span className={b.valid?"text-emerald-500":"text-amber-500"}>{b.valid?"Íntegro":"Falha na verificação"}</span>
+          <span>{when(b.at)}</span><span className={b.valid?"text-emerald-500":"text-amber-500"}>{b.valid?"Autenticado":"Não autenticado"}</span>
         </div>)}
       </section>}
       <p className={muted}>Atualizado em {when(data.at)} · A exportação inclui o histórico local disponível e o estado dos ajustes. Dados de conta, endereços IP e caminhos de arquivos ficam de fora.</p>

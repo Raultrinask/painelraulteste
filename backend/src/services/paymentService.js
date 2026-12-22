@@ -10,27 +10,25 @@
 const crypto = require("crypto");
 const { getDatabase } = require("../db/database.js");
 
-function getWebhookSecret() {
-  const envSecret = process.env.PAYMENT_WEBHOOK_SECRET;
-  if (envSecret && envSecret.trim().length > 0) {
-    return envSecret.trim();
-  }
-  return null;
+function getWebhookSecret(value = process.env.PAYMENT_WEBHOOK_SECRET) {
+  const secret = typeof value === "string" ? value.trim() : "";
+  return secret && secret !== "substitua_pelo_segredo_hmac_do_gateway" ? secret : null;
 }
 
 class PaymentService {
   constructor(db, options = {}) {
     this.db = db || getDatabase();
-    this.webhookSecret = options.webhookSecret || getWebhookSecret();
+    this.webhookSecret = getWebhookSecret(options.webhookSecret);
   }
 
   /**
    * Valida a assinatura HMAC-SHA256 do webhook sobre o Buffer exato da requisição
    */
   verifySignature(rawBody, signature, secret = this.webhookSecret) {
-    if (!secret || !signature || rawBody === undefined || rawBody === null) return false;
+    if (!secret || typeof signature !== "string" || rawBody === undefined || rawBody === null) return false;
     try {
-      const normalizedSig = String(signature).trim().replace(/^sha256=/i, "");
+      const normalizedSig = signature.trim().replace(/^sha256=/i, "");
+      if (!/^[a-f0-9]{64}$/.test(normalizedSig)) return false;
       const bodyBuffer = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody), "utf8");
       const expectedHex = crypto.createHmac("sha256", secret).update(bodyBuffer).digest("hex");
 
@@ -68,9 +66,10 @@ class PaymentService {
       };
     }
 
-    const activeSecret = this.webhookSecret || getWebhookSecret();
+    // Requisições não autenticadas não devem alterar o banco nem o histórico de auditoria.
+    // Respostas HTTP 401/503 continuam disponíveis para monitoramento no servidor/proxy.
+    const activeSecret = this.webhookSecret;
     if (!activeSecret) {
-      this.db.logAudit("WEBHOOK_SECRET_MISSING", userId, { transactionId, gatewayName });
       return {
         ok: false,
         code: "WEBHOOK_SECRET_NOT_CONFIGURED",
@@ -79,7 +78,6 @@ class PaymentService {
     }
 
     if (!signature || rawBody === null || rawBody === undefined) {
-      this.db.logAudit("WEBHOOK_SIGNATURE_MISSING", userId, { transactionId, gatewayName });
       return {
         ok: false,
         code: "INVALID_SIGNATURE",
@@ -89,7 +87,6 @@ class PaymentService {
 
     const isValid = this.verifySignature(rawBody, signature, activeSecret);
     if (!isValid) {
-      this.db.logAudit("WEBHOOK_SIGNATURE_FAILED", userId, { transactionId, gatewayName });
       return {
         ok: false,
         code: "INVALID_SIGNATURE",
@@ -147,6 +144,10 @@ class PaymentService {
     }
 
     const existing = this.db.getPurchaseById(transactionId);
+    if (existing && (existing.user_id !== userId || existing.gateway_name !== gatewayName ||
+        (existing.status === "COMPLETED" && ["PENDING", "FAILED"].includes(normalizedStatus)))) {
+      return { ok: false, code: "INVALID_STATE_TRANSITION", message: "Transação incompatível com o histórico de pagamentos." };
+    }
     if (existing && existing.status === normalizedStatus) {
       return {
         ok: true,

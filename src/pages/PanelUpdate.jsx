@@ -87,6 +87,7 @@ export default function PanelUpdate() {
     const res = await window.api.invoke("panel-update:install");
     if (!res?.ok) {
       setInstalling(false);
+      setDownloaded(false);
       setError(res?.error || "Não foi possível abrir o instalador.");
     }
   };
@@ -94,6 +95,7 @@ export default function PanelUpdate() {
   const current = info?.current || BRANDING.version;
   const latest = info?.latest;
   const updateAvailable = Boolean(info?.updateAvailable);
+  const updateBlocked = Boolean(info?.updateBlocked);
   const pct = progress.total ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : 0;
   const notes = notesToItems(latest?.notes, 12);
   const history = (info?.history || []).slice(updateAvailable ? 1 : 0, 6);
@@ -106,6 +108,10 @@ export default function PanelUpdate() {
       statusTitle = `Versão ${latest.version} disponível`;
       statusText = `Você está na ${current}. A atualização mantém suas configurações e backups.`;
       StatusIcon = Rocket;
+    } else if (updateBlocked) {
+      statusTitle = "Atualização aguardando verificação";
+      statusText = `A versão ${latest.version} ainda não possui um instalador com SHA-256 válido publicado.`;
+      StatusIcon = AlertTriangle;
     } else {
       statusTitle = "Seu painel está atualizado";
       statusText = latest ? `A ${current} é a versão mais recente publicada.` : "Nenhuma versão publicada foi encontrada.";
@@ -203,7 +209,7 @@ export default function PanelUpdate() {
             </div>
             {downloaded && (
               <p className="text-[10.5px] text-[var(--text-muted)] leading-relaxed">
-                O painel fecha e o instalador abre. Se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e depois em "Executar assim mesmo".
+                O painel confere novamente o SHA-256 antes de abrir o instalador. O painel ainda não tem assinatura digital: se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e depois em "Executar assim mesmo".
               </p>
             )}
           </div>
