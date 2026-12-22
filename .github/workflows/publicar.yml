@@ -1,0 +1,46 @@
+# Gera o instalador a partir da main e publica em Releases. Só roda quando alguém inicia.
+name: Publicar versão
+on:
+  workflow_dispatch:
+    inputs:
+      notas:
+        description: O que mudou nesta versão (Markdown)
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: publicar
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NOTAS: ${{ inputs.notas }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Conferir se a versão ainda não foi publicada
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::A versão $version já existe em Releases. Suba o número no package.json."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run check
+      - run: npm run package -- --publish never
+      - run: npm test
+      - name: Publicar
+        run: |
+          file="dist-electron/Painel-Otimizador-Setup-$VERSION.exe"
+          test -s "$file"
+          sha256sum "$file"
+          printf '%s\n' "$NOTAS" > "$RUNNER_TEMP/notas.md"
+          gh release create "v$VERSION" "$file" --target "$GITHUB_SHA" --title "Painel Otimizador $VERSION" --notes-file "$RUNNER_TEMP/notas.md" --latest
