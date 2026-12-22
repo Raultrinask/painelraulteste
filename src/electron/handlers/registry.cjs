@@ -140,7 +140,9 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
     throw new TypeError("getScriptPath invalido.");
   }
 
+  const fixes = new Map();
   ipcMain.handle("registry:scan", async (event) => {
+    fixes.clear();
     cancelRequested = false;
     const startedAt = Date.now();
     const byCategory = {};
@@ -195,6 +197,14 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
     }
 
     const allItems = CATEGORIES.flatMap((category) => byCategory[category]?.items || []);
+    if (!cancelRequested) {
+      for (const item of allItems) {
+        const issue = normalizeIssue(item);
+        if (!validateStartupIssue(issue)) continue;
+        item.id = crypto.randomUUID();
+        fixes.set(item.id, { ...issue, id: item.id, sender: event.sender, expires: Date.now() + 300000 });
+      }
+    }
     const actionable = allItems.filter((item) => item.action !== "informational");
     sendProgress(event, { phase: "done", totalIssues: actionable.length, durationMs: Date.now() - startedAt });
 
@@ -211,6 +221,7 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
   });
 
   ipcMain.handle("registry:cancel", () => {
+    fixes.clear();
     cancelRequested = true;
     let cancelled = 0;
     for (const child of activeScans) {
@@ -246,11 +257,12 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
     const results = [];
     let changed = 0;
 
-    for (const issue of issues) {
-      if (!validateStartupIssue(issue)) {
-        results.push({ id: issue.id, ok: false, skipped: true, reason: "Item informativo ou sem correcao automatica segura." });
-        continue;
+    for (const request of issues) {
+      const issue = fixes.get(request.id);
+      if (!issue || issue.sender !== _event.sender || issue.expires <= Date.now()) {
+        return { ok: false, changed: 0, results: [], error: "Execute um novo diagnóstico antes de corrigir esta entrada." };
       }
+      fixes.delete(request.id);
 
       const startedAt = Date.now();
       const disabledName = `__RaulDisabled_${formatTimestamp(new Date())}`;
@@ -260,7 +272,7 @@ function registerRegistryHandlers(ipcMain, getScriptPath) {
             "-Action", "ReadStartup", "-RegistryPath", issue.registryPath, "-ValueName", issue.valueName,
           ])).stdout
         );
-        if (!read.exists) throw new Error("A entrada nao existe mais; execute o Scan novamente.");
+        if (!read.exists || read.valueData !== issue.valueData) throw new Error("A entrada mudou. Execute o diagnóstico novamente.");
 
         const backupFile = await saveSnapshot(await snapshots.createRegistrySnapshotDir(), {
           type: "registry-startup",

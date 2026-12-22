@@ -144,6 +144,10 @@ class PaymentService {
     }
 
     const existing = this.db.getPurchaseById(transactionId);
+    if (existing && (existing.user_id !== userId || existing.gateway_name !== gatewayName ||
+        (existing.status === "COMPLETED" && ["PENDING", "FAILED"].includes(normalizedStatus)))) {
+      return { ok: false, code: "INVALID_STATE_TRANSITION", message: "Transação incompatível com o histórico de pagamentos." };
+    }
     if (existing && existing.status === normalizedStatus) {
       return {
         ok: true,

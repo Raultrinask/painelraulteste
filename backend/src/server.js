@@ -108,7 +108,10 @@ function createRateLimiter() {
     let bucketType = "general";
     let limit = 120;
 
-    if (pathname === "/api/auth/device-poll") {
+    if (["/api/auth/device-code", "/auth/desktop-authorize", "/auth/discord/start", "/api/auth/device-confirm"].includes(pathname)) {
+      bucketType = "pairing";
+      limit = 15;
+    } else if (pathname === "/api/auth/device-poll") {
       bucketType = "device-poll";
       limit = 60;
     } else if (
@@ -183,6 +186,7 @@ function startServer(portOrOptions, customDb = null, options = {}) {
 
     const method = (req.method || "GET").toUpperCase();
     const clientIp = clientIpFromRequest(req);
+    req.clientIp = clientIp;
 
     if (!resolvedOptions.disableRateLimit && !rateLimiter.checkLimit(clientIp, pathname)) {
       const corsOrigin = resolveCorsOrigin(req);

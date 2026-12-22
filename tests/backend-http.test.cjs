@@ -585,6 +585,14 @@ test("Hardening backend: guest matrix sem assinatura, sessão sem fallback de ha
     (await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus: "COMPLETED" })).status,
     200
   );
+  db.updateUserPlan(userA.id, "FREE", "ADMIN_REVOKED");
+  for (const eventStatus of ["PENDING", "FAILED"]) {
+    assert.equal((await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus })).status, 409);
+  }
+  assert.equal((await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus: "COMPLETED" })).status, 200);
+  assert.equal(db.getUserById(userA.id).plan, "FREE");
+  assert.equal((await postHook({ transactionId: "tx_stale", userId: userA.id, eventStatus: "COMPLETED",
+    timestamp: Date.now() - 600000 }, { "X-Webhook-Timestamp": String(Date.now()) })).status, 400);
   assert.equal(
     (await postHook({ transactionId: "tx_state_1", userId: userA.id, eventStatus: "REFUNDED" })).status,
     200
@@ -750,4 +758,19 @@ test("segredo de exemplo nunca habilita webhooks de pagamento", () => {
   assert.equal(getWebhookSecret(" " + example + " "), null);
   assert.equal(new PaymentService({}, { webhookSecret: example }).webhookSecret, null);
   assert.equal(getWebhookSecret(WEBHOOK_SECRET), WEBHOOK_SECRET);
+});
+
+test("limites isolam pareamentos por origem e sessões por conta", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "raul-quota-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const db = new Database(path.join(dir, "db.json"));
+  for (let i = 0; i < 10; i++) db.createDeviceAuthorization({ clientIp: "192.0.2.1" });
+  assert.throws(() => db.createDeviceAuthorization({ clientIp: "192.0.2.1" }), { code: "PAIRING_LIMIT" });
+  assert.ok(db.createDeviceAuthorization({ clientIp: "192.0.2.2" }).code);
+  db.createSession({ token: "other", userId: "b", persist: false });
+  for (let i = 0; i < 34; i++) db.createSession({ token: "test-" + i, userId: "a", persist: false });
+  assert.equal(Object.keys(db.data.user_sessions).length, 33);
+  assert.ok(db.getSession("other"));
+  assert.ok(db.getSession("test-33"));
+  assert.equal(db.getSession("test-0"), null);
 });

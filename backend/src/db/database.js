@@ -395,6 +395,7 @@ class Database {
 
   // --- DEVICE AUTHORIZATION (SSO & PAREAMENTO) ---
   createDeviceAuthorization({
+    clientIp,
     device_name = "Desktop-PC",
     machine_guid = null,
     codeChallenge = null,
@@ -403,6 +404,10 @@ class Database {
     ttlSeconds = 600,
   }) {
     this.pruneExpiredDeviceAuthorizations();
+    if (clientIp && Object.values(this.data.device_authorizations)
+      .filter(item => item.clientIp === clientIp && item.status === "PENDING").length >= 10) {
+      throw Object.assign(new Error("Muitos logins pendentes. Aguarde antes de tentar novamente."), { code: "PAIRING_LIMIT" });
+    }
     if (Object.keys(this.data.device_authorizations).length >= MAX_DEVICE_AUTHORIZATIONS) {
       // Recicle o pedido anônimo mais antigo sem interromper sessões já autorizadas.
       const entries = Object.values(this.data.device_authorizations);
@@ -421,6 +426,7 @@ class Database {
     const record = {
       code,
       user_id: null,
+      clientIp,
       device_name,
       machine_guid,
       code_challenge: codeChallenge || null,
@@ -524,6 +530,12 @@ class Database {
       expires_at: expiresAt,
       created_at: new Date().toISOString(),
     };
+    // Limite por conta. Preserve as sessões recentes ao substituir as mais antigas.
+    const owned = Object.entries(this.data.user_sessions).filter(([, item]) => item.user_id === userId);
+    if (owned.length >= 32) {
+      owned.sort((a, b) => Date.parse(a[1].created_at) - Date.parse(b[1].created_at));
+      for (const [key] of owned.slice(0, owned.length - 31)) delete this.data.user_sessions[key];
+    }
     this.data.user_sessions[tokenHash] = session;
     if (persist) this.save();
     return session;

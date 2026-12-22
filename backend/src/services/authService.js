@@ -177,7 +177,7 @@ class AuthService {
     return user;
   }
 
-  requestDeviceCode({ deviceName = "Desktop Windows", machineGuid = null, codeChallenge = null, state = null, redirectPort = null }) {
+  requestDeviceCode({ clientIp, deviceName = "Desktop Windows", machineGuid = null, codeChallenge = null, state = null, redirectPort = null }) {
     if (!isValidS256Challenge(codeChallenge) || !validDeviceField(deviceName, 128) ||
         (machineGuid !== null && !validDeviceField(machineGuid, 128)) ||
         (state !== null && (typeof state !== "string" || !/^[A-Za-z0-9._~-]{1,128}$/.test(state))) ||
@@ -185,6 +185,7 @@ class AuthService {
       throw Object.assign(new Error("Dados de pareamento inválidos; PKCE S256 obrigatório."), { code: "INVALID_DEVICE_REQUEST" });
     }
     const record = this.db.createDeviceAuthorization({
+      clientIp,
       device_name: deviceName,
       machine_guid: machineGuid,
       codeChallenge,
