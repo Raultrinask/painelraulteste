@@ -52,10 +52,15 @@ test("download rejects concurrent requests and blocks a modified installer", asy
     assert.equal(downloadCalls, 1);
     const file = path.join(directory, asset.name);
     assert.equal(fs.readFileSync(file).toString(), content.toString());
-    fs.writeFileSync(file, "modified-by-other-local-process");
+    fs.writeFileSync(file, Buffer.alloc(content.length, 0x41));
     const rejected = await handlers.get("panel-update:install")();
-    assert.equal(rejected.ok, false, "tampered installer must not launch");
+    assert.equal(rejected.ok, false, "same-size replacement must not launch");
     assert.match(rejected.error, /Integridade|comprometida/i);
+    assert.equal((await handlers.get("panel-update:download")()).ok, true);
+    const unsigned = await handlers.get("panel-update:install")();
+    assert.equal(unsigned.ok, false, "a valid digest alone cannot authorize execution");
+    assert.match(unsigned.error, /assinatura/i);
+    assert.match((await handlers.get("panel-update:install")()).error, /Baixe a atualização/);
     assert.equal(quitCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;

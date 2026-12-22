@@ -87,6 +87,7 @@ export default function PanelUpdate() {
     const res = await window.api.invoke("panel-update:install");
     if (!res?.ok) {
       setInstalling(false);
+      setDownloaded(false);
       setError(res?.error || "Não foi possível abrir o instalador.");
     }
   };

@@ -8,7 +8,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { spawn } = require("child_process");
+const execFile = require("node:util").promisify(require("node:child_process").execFile);
+const { getPowerShellPath } = require("./_powershell.cjs");
 const { pipeline } = require("node:stream/promises");
 const { Readable, Transform } = require("node:stream");
 
@@ -220,6 +221,48 @@ async function downloadLatest(app, getWin) {
   }
 }
 
+// Mantenha o arquivo aberto sem compartilhamento de escrita ou exclusão até
+// o Windows criar o processo. A assinatura deve ser a mesma do painel instalado.
+async function launchSignedInstaller(file, digest, size) {
+  const shell = getPowerShellPath();
+  if (process.platform !== "win32" || !path.isAbsolute(shell)) {
+    throw new Error("Não foi possível validar a assinatura do instalador no Windows.");
+  }
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $file = $env:RAUL_UPDATE_FILE
+    $item = Get-Item -LiteralPath $file -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Arquivo inválido' }
+    for ($node = $item.Directory; $null -ne $node; $node = $node.Parent) {
+      if ($node.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Pasta inválida' }
+    }
+    $stream = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+    try {
+      if ($stream.Length -ne [long]$env:RAUL_UPDATE_SIZE -or
+          (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $env:RAUL_UPDATE_HASH) {
+        throw 'Integridade inválida'
+      }
+      $panel = Get-AuthenticodeSignature -LiteralPath $env:RAUL_UPDATE_APP
+      $setup = Get-AuthenticodeSignature -LiteralPath $file
+      if ($panel.Status -ne 'Valid' -or $setup.Status -ne 'Valid' -or
+          !$panel.SignerCertificate -or !$setup.SignerCertificate -or
+          $panel.SignerCertificate.GetRawCertDataString() -ne $setup.SignerCertificate.GetRawCertDataString()) {
+        throw 'Assinatura inválida'
+      }
+      $process = Start-Process -FilePath $file -WorkingDirectory $env:SystemRoot -PassThru
+      if (!$process) { throw 'Falha ao iniciar' }
+      Write-Output 'STARTED'
+    } finally { $stream.Dispose() }
+  `;
+  const { stdout } = await execFile(shell, ["-NoProfile", "-NonInteractive", "-Command", script], {
+    windowsHide: true, timeout: 90000, cwd: path.dirname(shell),
+    env: { ...process.env, PSModulePath: path.join(path.dirname(shell), "Modules"),
+      RAUL_UPDATE_APP: process.execPath, RAUL_UPDATE_FILE: file,
+      RAUL_UPDATE_HASH: digest, RAUL_UPDATE_SIZE: String(size) },
+  }).catch(() => { throw new Error("Instalação bloqueada. Verifique a integridade e a assinatura digital do painel e do instalador."); });
+  if (stdout.trim() !== "STARTED") throw new Error("O Windows não confirmou a instalação.");
+}
+
 function registerPanelUpdateHandlers(ipcMain, app, getWin) {
   ipcMain.handle("panel-update:check", async () => {
     const current = currentVersion(app);
@@ -281,9 +324,7 @@ function registerPanelUpdateHandlers(ipcMain, app, getWin) {
       if (verifiedBytes !== state.size || hash.digest("hex") !== state.digest) {
         throw new Error("Integridade do instalador comprometida. Baixe novamente.");
       }
-      const child = spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false });
-      await new Promise((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
-      child.unref();
+      await launchSignedInstaller(file, state.digest, state.size);
       launched = true;
       // Consume the verified installer before reporting success, preventing a
       // second IPC launch during the interval before the application closes.

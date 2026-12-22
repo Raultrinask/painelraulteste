@@ -215,12 +215,12 @@ class AuthService {
     };
   }
 
-  confirmDeviceCode(code, userId) {
+  confirmDeviceCode(code, userId, options) {
     const record = this.db.getDeviceAuthorization(code);
     if (!record || !isValidS256Challenge(record.code_challenge)) {
       return { ok: false, error: "Pareamento inválido. Inicie o login novamente no aplicativo." };
     }
-    return this.db.authorizeDevice(code, userId);
+    return this.db.authorizeDevice(code, userId, options);
   }
 
   pollDeviceCode(code, codeVerifier = null) {

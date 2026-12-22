@@ -637,7 +637,7 @@ function createApiRouter(customDb = null, options = {}) {
           redirectUri: entry.redirectUri,
         });
 
-        const confirm = authService.confirmDeviceCode(entry.deviceCode, user.id);
+        const confirm = authService.confirmDeviceCode(entry.deviceCode, user.id, { rotateCode: true });
         if (!confirm?.ok) {
           return sendHtml(
             400,
@@ -655,13 +655,13 @@ function createApiRouter(customDb = null, options = {}) {
           entry.redirectPort <= 65535 &&
           entry.desktopState
         ) {
-          const callbackUrl = `http://127.0.0.1:${entry.redirectPort}/callback?code=${encodeURIComponent(entry.deviceCode)}&state=${encodeURIComponent(entry.desktopState)}`;
-          res.writeHead(302, { Location: callbackUrl, "Cache-Control": "no-store" });
+          const callbackUrl = `http://127.0.0.1:${entry.redirectPort}/callback?code=${encodeURIComponent(confirm.code)}&state=${encodeURIComponent(entry.desktopState)}`;
+          res.writeHead(302, { Location: callbackUrl, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
           res.end();
           return;
         }
 
-        const deepLink = `rauloptimizer://auth?code=${encodeURIComponent(entry.deviceCode)}&state=${encodeURIComponent(entry.desktopState || "")}`;
+        const deepLink = `rauloptimizer://auth?code=${encodeURIComponent(confirm.code)}&state=${encodeURIComponent(entry.desktopState || "")}`;
         return sendHtml(
           200,
           renderHtmlPage({

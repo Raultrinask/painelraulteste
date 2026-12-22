@@ -299,7 +299,17 @@ test("Fluxo navegador Discord OAuth2: guia sem credenciais, start, callback e PK
   const loopbackUrl = new URL(loopbackLoc);
   assert.equal(loopbackUrl.origin, "http://127.0.0.1:54321");
   assert.equal(loopbackUrl.pathname, "/callback");
-  assert.equal(loopbackUrl.searchParams.get("code"), dcRes.code);
+  const callbackCode = loopbackUrl.searchParams.get("code");
+  assert.match(callbackCode, /^[a-f0-9]{64}$/);
+  assert.notEqual(callbackCode, dcRes.code);
+  for (const route of ["device-poll", "pull-latest"]) {
+    const stale = await fetch(confUrl + "/api/auth/" + route, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: dcRes.code, code_verifier: verifier }),
+    }).then((r) => r.json());
+    assert.equal(stale.sessionToken, undefined);
+    assert.notEqual(stale.status, "AUTHORIZED");
+  }
   assert.equal(loopbackUrl.searchParams.get("state"), "desktop_state_abc");
 
   // Replay do mesmo OAuth state deve ser rejeitado com 400
@@ -313,7 +323,7 @@ test("Fluxo navegador Discord OAuth2: guia sem credenciais, start, callback e PK
   const pollRes = await fetch(`${confUrl}/api/auth/device-poll`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: dcRes.code, code_verifier: verifier }),
+    body: JSON.stringify({ code: callbackCode, code_verifier: verifier }),
   }).then((r) => r.json());
   assert.equal(pollRes.status, "AUTHORIZED");
   assert.ok(pollRes.sessionToken);

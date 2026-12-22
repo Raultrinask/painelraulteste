@@ -449,7 +449,7 @@ class Database {
     return null;
   }
 
-  authorizeDevice(code, userId) {
+  authorizeDevice(code, userId, { rotateCode = false } = {}) {
     const user = this.getUserById(userId);
     if (!user) {
       return { ok: false, error: "Usuário não encontrado." };
@@ -457,6 +457,15 @@ class Database {
     const auth = this.getDeviceAuthorization(code);
     if (!auth || auth.status !== "PENDING") {
       return { ok: false, error: "Código inválido, expirado ou já utilizado." };
+    }
+
+    // O código público que iniciou o OAuth nunca pode resgatar a sessão.
+    // Apenas o retorno local do navegador recebe o novo código, ainda sujeito ao PKCE.
+    if (rotateCode) {
+      delete this.data.device_authorizations[code];
+      code = crypto.randomBytes(32).toString("hex");
+      auth.code = code;
+      this.data.device_authorizations[code] = auth;
     }
 
     const sessionToken = `sess_${crypto.randomBytes(32).toString("hex")}`;
