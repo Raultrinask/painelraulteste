@@ -1,45 +1,53 @@
-// Mede, no Electron e com os handlers reais, o tempo entre clicar na aba Desinstalador e a lista aparecer.
+// Roda o painel de verdade e mede cada aba: quanto tempo a tela de carregamento fica visível
+// e quanto tempo até todas as consultas da aba responderem. Só a conta é simulada.
 const { app, BrowserWindow, ipcMain } = require("electron");
-const fs = require("fs"), path = require("path");
+const fs = require("fs"), path = require("path"), os = require("os");
 const root = path.resolve(process.env.BENCH_ROOT), out = process.env.BENCH_OUT, label = process.env.BENCH_LABEL;
-const LIMIT = 200_000;
-app.setPath("userData", fs.mkdtempSync(path.join(require("os").tmpdir(), "bench-")));
-app.disableHardwareAcceleration();
-const real = new Map(), times = [];
-const h = (name) => require(path.join(root, "src/electron/handlers", name));
-const scripts = (f) => path.join(root, "resources/scripts", f);
-const fake = { handle: (c, fn) => real.set(c, fn), on() {}, removeHandler() {} };
-h("uninstaller.cjs").registerUninstallerHandlers(fake, scripts);
-h("disk.cjs").registerDiskHandlers(fake);
-const S = { ok: true, authenticated: true, isAuthenticated: true, accepted: true, user: { id: "1", username: "t" }, entitlements: { isVip: true, plan: "VIP" } };
-const channels = new Set([...fs.readFileSync(path.join(root, "src/electron/preload.cjs"), "utf8").matchAll(/"([a-z_-]+[:_-][a-zA-Z0-9:_-]+)"/g)].map((m) => m[1]));
-let t0 = 0;
-for (const c of channels) ipcMain.handle(c, async (e, ...a) => {
-  if (!real.has(c)) return c.startsWith("auth:") || c.startsWith("terms") ? S : { ok: true };
-  const s = Date.now();
-  try { return await real.get(c)(e, ...a); } finally { times.push({ canal: c, inicio: s - t0, duracao: Date.now() - s }); }
+const rotas = process.env.BENCH_ROTAS.split(","), LIMITE = Number(process.env.BENCH_LIMITE || 90) * 1000;
+const grava = (o) => fs.appendFileSync(out, JSON.stringify({ label, ...o }) + "\n");
+app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "bench-")));
+const conta = { ok: true, authenticated: true, isAuthenticated: true, accepted: true, user: { id: "1", username: "t", name: "t", plan: "VIP", isVip: true }, entitlements: { isVip: true, plan: "VIP" } };
+let calls = [];
+const handle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (canal, fn) => handle(canal, async (...a) => {
+  if (canal.startsWith("auth:")) return conta;
+  if (canal === "entitlements:get-all") return { ok: true, isVip: true, plan: "VIP", entitlements: {} };
+  const c = { canal, t: Date.now(), fim: null }; calls.push(c);
+  try { return await fn(...a); } finally { c.fim = Date.now(); }
 });
-app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1280, height: 900, show: true, webPreferences: { preload: path.join(root, "src/electron/preload.cjs"), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+const T0 = Date.now();
+setTimeout(() => { grava({ falha: "tempo esgotado" }); process.exit(2); }, 25 * 60_000);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+require(path.join(root, "src/electron/main.cjs"));
+(async () => {
+  await app.whenReady();
+  let win; while (!(win = BrowserWindow.getAllWindows()[0])) await wait(20);
   const js = (code) => win.webContents.executeJavaScript(code);
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const file = path.join(root, "dist/index.html");
-  await win.loadFile(file);
+  const ate = async (code, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(code).catch(() => false)) return Date.now() - t; await wait(25); } return null; };
+  await ate(`!!document.body&&location.href!=="about:blank"&&document.readyState==="complete"`, 30_000);
   await js(`localStorage.setItem("raul_onboarding_completed","true");localStorage.setItem("raul_auth_session",JSON.stringify({id:"1",name:"t",plan:"VIP",isVip:true}))`);
-  win.webContents.reload(); await wait(6000);
-  times.length = 0; t0 = Date.now();
-  await js(`location.hash="#/uninstaller"`);
-  let lista = null, discos = null;
-  while (Date.now() - t0 < LIMIT && (lista === null || discos === null)) {
-    const r = await js(`({l:[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Desinstalar"),d:/GB livres/.test(document.body.innerText),e:/Falha ao listar/.test(document.body.innerText)})`);
-    if (r.e) { lista = "erro em " + (Date.now() - t0); break; }
-    if (r.l && lista === null) lista = Date.now() - t0;
-    if (r.d && discos === null) discos = Date.now() - t0;
-    if (lista !== null && discos === null && Date.now() - t0 > 60_000) break;
-    await wait(20);
+  win.webContents.reload(); await wait(300);
+  const tAbertura = Date.now();
+  await ate(`!document.getElementById("boot-splash")&&!!document.querySelector(".main-content")`, 40_000);
+  grava({ abertura: Date.now() - tAbertura });
+  // "sozinha": espera o início acalmar. "direto": vai para a aba assim que o painel abre.
+  if (process.env.BENCH_MODO !== "direto") { const t = Date.now(); while (Date.now() - t < LIMITE && calls.some((c) => !c.fim)) await wait(100); await wait(1000); }
+  for (const rota of rotas) {
+    const t = Date.now(); const antes = calls.length;
+    await js(`location.hash="#${rota}"`); await wait(60);
+    const visivel = `[...document.querySelectorAll(".tab-loading-card")].some(e=>e.getClientRects().length>0)`;
+    let some = null, quieto = null;
+    while (Date.now() - t < LIMITE) {
+      const v = await js(visivel);
+      if (v) some = null; else if (some === null) some = Date.now() - t;
+      const novas = calls.slice(antes);
+      const pend = novas.some((c) => !c.fim);
+      if (some !== null && !pend && Date.now() - t - some > 700) { quieto = Math.max(some, ...novas.filter((c) => c.t - t < 5000).map((c) => c.fim - t)); break; }
+      // Abas com leitura ao vivo nunca ficam quietas; basta o primeiro lote.
+      if (some !== null && novas.filter((c) => c.t - t < Math.max(1500, some)).every((c) => c.fim) && Date.now() - t - some > 4000) { quieto = Math.max(some, ...novas.filter((c) => c.t - t < Math.max(1500, some)).map((c) => c.fim - t)); break; }
+      await wait(25);
+    }
+    grava({ rota, tela: some, dados: quieto, canais: calls.slice(antes).filter((c) => !c.fim || c.fim - c.t > 400).map((c) => `${c.canal}:${c.fim ? c.fim - c.t : "sem resposta"}`).slice(0, 12) });
   }
-  const line = JSON.stringify({ label, lista, discos, canais: times });
-  if (lista === null) line + (await js("document.body.innerText")).slice(0, 300);
-  fs.appendFileSync(out, line + "\n"); app.exit(0);
-}).catch((e) => { fs.appendFileSync(out, JSON.stringify({ label, falha: String(e.stack) }) + "\n"); app.exit(1); });
-setTimeout(() => { fs.appendFileSync(out, JSON.stringify({ label, falha: "tempo esgotado" }) + "\n"); app.exit(2); }, LIMIT + 40_000);
+  process.exit(0);
+})().catch((e) => { grava({ falha: String(e.stack) }); process.exit(1); });
