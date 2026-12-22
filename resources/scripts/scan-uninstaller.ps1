@@ -26,16 +26,19 @@ foreach ($Path in $RegistryPaths) {
 
         $Results.Add([PSCustomObject]@{
             id = (ConvertTo-SafeJsonText $Key.PSChildName)
+            key = ($Path.Substring(0, $Path.Length - 1) -replace ':\\', '\' -replace '^HKCU\\Software', 'HKCU\SOFTWARE') + $Key.PSChildName
             name = (ConvertTo-SafeJsonText $Key.DisplayName)
             version = (ConvertTo-SafeJsonText $Key.DisplayVersion)
             publisher = (ConvertTo-SafeJsonText $Key.Publisher)
             installDate = (ConvertTo-SafeJsonText $Key.InstallDate)
             uninstallString = (ConvertTo-SafeJsonText $Key.UninstallString)
+            installLocation = (ConvertTo-SafeJsonText $Key.InstallLocation)
+            displayIcon = (ConvertTo-SafeJsonText $Key.DisplayIcon)
             size = if ($Key.EstimatedSize -match '^\d+$') { [int64]$Key.EstimatedSize } else { 0 }
         })
     }
 }
 
-$UniqueResults = @($Results | Group-Object name | ForEach-Object { $_.Group[0] })
+$UniqueResults = @($Results | Group-Object name, version | ForEach-Object { $_.Group[0] })
 
 ConvertTo-Json -InputObject @($UniqueResults) -Compress -Depth 4

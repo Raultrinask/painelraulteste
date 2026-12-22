@@ -113,6 +113,13 @@ const validInvokeChannels = new Set([
   "debloater:remove",
   "uninstaller:scan",
   "uninstaller:uninstall",
+  "uninstaller:leftovers",
+  "uninstaller:remove-leftovers",
+  "uninstaller:backups",
+  "uninstaller:restore-registry",
+  "uninstaller:disk-usage",
+  "uninstaller:cancel-disk-usage",
+  "uninstaller:show-in-folder",
 
   // Reparo do Sistema
   "system:repair",

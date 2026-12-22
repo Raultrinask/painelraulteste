@@ -47,7 +47,7 @@ export default function ConfirmDialog({
           </button>
         </div>
 
-        <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-[var(--text-secondary)]">
+        <p className="mt-3 max-h-[50vh] overflow-y-auto whitespace-pre-line text-xs leading-relaxed text-[var(--text-secondary)]">
           {message}
         </p>
 

@@ -30,6 +30,7 @@ const NODE_TEST_SUITES = [
   "tests/cleanup-and-backup.test.cjs",
   "tests/backend-http.test.cjs",
   "tests/powershell-scripts.test.cjs",
+  "tests/uninstaller770.test.cjs",
 ];
 
 const STANDALONE_TESTS = [

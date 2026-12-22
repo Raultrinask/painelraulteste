@@ -1,6 +1,8 @@
 ﻿param(
     [Parameter(Mandatory=$false)]
-    [string]$AppId = $env:RAUL_UNINSTALL_ID
+    [string]$AppId = $env:RAUL_UNINSTALL_ID,
+    [Parameter(Mandatory=$false)]
+    [string]$AppKey = $env:RAUL_UNINSTALL_KEY
 )
 
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -16,6 +18,11 @@ $RegistryPaths = @(
     "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
     "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
 )
+
+# O mesmo nome de chave pode existir em mais de um lugar: usa só o que a pessoa escolheu.
+if ($AppKey) {
+    $RegistryPaths = @($RegistryPaths | Where-Object { $AppKey.StartsWith(($_.TrimEnd('*') -replace ':\\', '\'), [StringComparison]::OrdinalIgnoreCase) })
+}
 
 $foundApp = $null
 
@@ -38,7 +45,7 @@ if (-not $foundApp) {
 $uninstallString = if ($foundApp.QuietUninstallString) { $foundApp.QuietUninstallString } else { $foundApp.UninstallString }
 
 if (-not $uninstallString) {
-    @{ ok = $false; success = $false; appId = $AppId; error = "Nenhum comando de desinstalação disponível para este aplicativo." } | ConvertTo-Json -Compress
+    @{ ok = $false; success = $false; appId = $AppId; broken = $true; error = "Nenhum comando de desinstalação disponível para este aplicativo." } | ConvertTo-Json -Compress
     exit 1
 }
 
@@ -70,7 +77,7 @@ if ($exePath -match '(?i)^(.*\\)?msiexec(\.exe)?$') {
 }
 
 if (-not (Test-Path -LiteralPath $exePath)) {
-    @{ ok = $false; success = $false; appId = $AppId; error = "Executável de desinstalação não localizado: $exePath" } | ConvertTo-Json -Compress
+    @{ ok = $false; success = $false; appId = $AppId; broken = $true; error = "Executável de desinstalação não localizado: $exePath" } | ConvertTo-Json -Compress
     exit 1
 }
 
