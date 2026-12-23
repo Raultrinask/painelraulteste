@@ -37,6 +37,7 @@ const NODE_TEST_SUITES = [
   "tests/backend-http.test.cjs",
   "tests/powershell-scripts.test.cjs",
   "tests/uninstaller770.test.cjs",
+  "tests/dashboard790.test.cjs",
 ];
 
 const STANDALONE_TESTS = [
@@ -50,7 +51,6 @@ const STANDALONE_TESTS = [
   "tests/test_hardware_bios_matrix.js",
   "tests/test_network_entitlements.js",
   "tests/test_relays_integration.js",
-  "tests/test_sidebar_layout.js",
   "tests/test_theme_lifecycle_onboarding.js",
   "tests/test_tweaks_and_traceroute.js",
   "tests/test_v73_integration.js",

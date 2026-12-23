@@ -50,13 +50,7 @@ html .app :is(.rounded-3xl,.rounded-2xl){border-radius:9px}
 html .app :is(button,input,select).rounded-xl{border-radius:6px}
 html .app button:not(:disabled):active{transform:translateY(1px)}
 html .app button:focus-visible{outline-color:var(--text-primary)}
-html .app .top-header,html .app .sidebar{background:var(--sidebar-background);border-color:var(--border-subtle)}
-html .app .sidebar-scroll button{transition:background-color .13s ease,color .13s ease;border-radius:6px}
-html .app .sidebar-scroll button[aria-current="page"]{background:var(--surface-hover)!important;color:var(--text-primary)!important;border-color:transparent!important}
-html .app .sidebar-scroll button[aria-current="page"] :is(div,svg,span){color:inherit!important}
-html .app .sidebar-scroll button[aria-current="page"]>span.absolute{left:3px;width:4px;height:20px;border-radius:0;background:var(--sem-brand);transform:translateY(-50%) skewX(-12deg)}
-html .app .sidebar-scroll button:not([aria-current]):hover{background:var(--surface-hover)}
-html .app .sidebar-scroll button:not([aria-current]) svg{color:var(--text-secondary)}
+html .app .top-header{background:var(--sidebar-background);border-color:var(--border-subtle)}
 html .app .top-header button{transition:background-color .14s ease,border-color .14s ease}
 html .app .top-header [role=button][title*="Cupom"]{background:var(--surface-secondary)!important;border-color:var(--border-color)!important;color:var(--text-secondary)!important}
 html .app .top-header [role=button][title*="Cupom"]>span:last-child{background:var(--solid)!important;color:var(--on-solid)!important}
@@ -73,13 +67,6 @@ html .app button :is([title="Recurso exclusivo para assinantes VIP"]) {
   background:transparent!important;border-color:currentColor!important;color:inherit!important;opacity:.85;
 }
 html .app button.mono-switch{border-radius:9999px!important}
-html .app .home-dashboard :is(section>div,article){border-color:var(--border-color)}
-html .app .home-dashboard .home-shortcuts button{border:1px solid var(--border-color);background:var(--card-background);border-radius:12px;transition:background .14s}
-html .app .home-dashboard .home-shortcuts button:hover{background:var(--surface-secondary)}
-html .app .home-dashboard .home-shortcuts button>span:first-child{background:var(--surface-hover);color:var(--text-primary)}
-html .app .home-dashboard .home-shortcuts button>span:last-of-type b{font-weight:600}
-html .app .home-dashboard .home-shortcuts button>svg{color:var(--text-muted)}
-html .app .home-dashboard section [class*="border-[#1c"]{border-color:var(--border-color)}
 /* Uso de disco e RAM: verde livre, amarelo enchendo, vermelho cheio. */
 html .app .usage-bar{background:var(--sem-ok)!important}
 html .app .usage-bar[data-level="warn"]{background:var(--sem-fill)!important}
@@ -113,24 +100,15 @@ html .app .page-fade-enter{animation:none}
 @keyframes enterTool {from {opacity:.55;transform:translateX(5px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:no-preference) {
   html:not(.reduce-motion):not([data-economy]) .page-fade-enter > :not(.tab-loading-card) {animation:enterPanel .2s cubic-bezier(.22,.7,.22,1)}
-  html:not(.reduce-motion):not([data-economy]) .sidebar-scroll button[aria-current=page] svg{animation:enterTool .16s ease-out}
   html:not(.reduce-motion):not([data-economy]) .opt-content>article:nth-child(-n+5){animation:enterTool .16s ease-out}
 }
 
 
-.panel-wordmark{display:flex;align-items:center;gap:14px;margin-left:22px}
-.panel-wordmark>span:last-child{color:var(--text-secondary);font-size:11px;font-weight:500;letter-spacing:.26em}
 html .app .top-header [title*="Cupom"]>span:not(:last-child),html .app .top-header [title*="Cupom"]>span:nth-child(2) span{background:none!important;color:var(--text-secondary)!important}
-html .app .home-dashboard :is(.text-xs,.text-\[11px\]){line-height:1.5}
-html .app .home-dashboard .text-\[11px\]{font-size:12px}
-html .app .home-dashboard .home-shortcuts button>span:first-child{border:1px solid var(--border-color);border-radius:9px}
-html .app .home-dashboard header h1{letter-spacing:-.045em}
 html .app .btn-ghost{border:1px solid var(--border-color);color:var(--text-primary);background:var(--surface-secondary);border-radius:8px}
 html .app .btn-ghost:hover{background:var(--surface-hover)}
 html.theme-light .app :is(.text-slate-100,.text-slate-50,.text-gray-100,.text-zinc-100,.text-zinc-200,.text-white,.text-steel-100,[class*="text-[#F"],[class*="text-[#E"]){color:var(--text-primary)!important}
 html.theme-light .app :is([class*="text-violet-"],[class*="text-blue-"],[class*="text-fuchsia-"],[class*="text-emerald-"],[class*="text-amber-"],[class*="text-indigo-"],[class*="text-purple-"],[class*="text-sky-"],[class*="text-rose-"],[class*="text-red-"],[class*="text-cyan-"],[class*="text-green-"],[class*="text-teal-"],[class*="text-orange-"],[class*="text-accent-"],[class*="text-[#A" i],[class*="text-[#B" i],[class*="text-[#C" i],[class*="text-[#8"],[class*="text-[#7"],[class*="text-[#6"],[class*="text-[#3"],[class*="text-[#1"]){color:var(--text-secondary)!important}
-html.theme-light .app .home-dashboard svg:not(.lucide) text{fill:var(--text-secondary)!important}
-html.theme-light .app .home-dashboard .lucide,html.theme-light .app .top-header button>svg{color:var(--text-secondary)!important}
 html.theme-light .app .btn-ghost{color:var(--text-primary)!important;background:var(--surface-secondary)!important;border:1px solid var(--border-color)!important}
 html .app .card{background-color:var(--card-background)!important;border-color:var(--border-color)!important;color:var(--text-primary)}
 html.theme-light .app :is(.card,[class*="bg-ink-950"],[class*="bg-ink-900"],[class*="bg-ink-850"]){background-color:var(--card-background)!important;border-color:var(--border-color)!important}
@@ -145,7 +123,6 @@ html.theme-light .app :is([class^="text-amber-"],[class*=" text-amber-"],[class^
 html.theme-light .app :is([class^="text-rose-"],[class*=" text-rose-"],[class^="text-red-"],[class*=" text-red-"]){color:var(--sem-err)!important}
 html.theme-light .app .text-steel-200{color:var(--text-primary)!important}
 html .app :is(.opt-side,.opt-filters) button[aria-pressed=true]:hover{color:var(--on-solid)!important}
-html .app .sidebar-scroll button[aria-current=page] svg{color:var(--text-primary)!important}
 html .app .opt-content .opt-action .opt-button{min-width:100px}
 html .app .opt-note{color:var(--text-secondary)}
 html .app .page-fade-enter > .animate-fade-in{animation-duration:.2s}
@@ -153,7 +130,6 @@ html.reduce-motion .app .page-fade-enter > *{animation:none!important}
 @media(prefers-reduced-motion:reduce){html .app .page-fade-enter > *{animation:none!important}}
 
 /* Palavra-marca oculta em larguras menores para não sobrepor o cupom central. */
-@media (max-width:1020px){.panel-wordmark{display:none!important}}
 
 /* Fusão monocromática do card patrocinador nos temas claro e escuro. */
 .supremacy-fade{background:linear-gradient(to right,#141414 0%,rgba(20,20,20,.62) 52%,rgba(20,20,20,0) 100%)}
@@ -197,7 +173,6 @@ html .app .cleanup-list-controls button,html .app .cleanup-small-button{backgrou
 /* Preferência explícita somente para a navegação do painel. */
 @media (prefers-reduced-motion:reduce) {
   html[data-tab-motion]:not(.reduce-motion):not([data-economy]) .app .page-fade-enter > :not(.tab-loading-card) {animation:enterPanel .2s cubic-bezier(.22,.7,.22,1) !important}
-  html[data-tab-motion]:not(.reduce-motion):not([data-economy]) .app .sidebar-scroll button[aria-current=page] svg {animation:enterTool .16s ease-out !important}
   html[data-tab-motion]:not(.reduce-motion):not([data-economy]) .app .opt-content > article:nth-child(-n+5) {animation:enterTool .16s ease-out !important}
 }
 
@@ -268,7 +243,26 @@ html .app .cleanup-list-controls button,html .app .cleanup-small-button{backgrou
 /* Identidade da logo: cores e o vermelho do triângulo, usado só como marca.
    Os estados (cheio, erro) continuam com --sem-full e --sem-err. */
 html:root{--rl-bg:var(--app-background);--rl-fg:var(--text-primary);--rl-dim:var(--text-secondary)}
-html .app .page-fade-enter h1:not(.tab-loading-card *)::before{content:"";display:inline-block;width:.5em;height:.62em;margin-right:.42em;background:var(--sem-brand);clip-path:polygon(50% 0,100% 100%,0 100%);transform:skewX(-12deg)}
+html .app .page-fade-enter h1:not(.tab-loading-card *,.dash *)::before{content:"";display:inline-block;width:.5em;height:.62em;margin-right:.42em;background:var(--sem-brand);clip-path:polygon(50% 0,100% 100%,0 100%);transform:skewX(-12deg)}
 html .app .rl-compact{border:1px solid var(--border-color);border-radius:9px;background:var(--card-background);--rl-bg:var(--card-background);max-width:700px}
 html .app .card{border-radius:9px}
 html ::selection{background:var(--sem-brand);color:#fff}
+
+/* Fonte da marca: tela inicial e menu do topo. Vai junto no instalador, sem internet. */
+@font-face{font-family:"Schibsted Grotesk";src:url("./assets/fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");font-weight:400 900;font-display:swap}
+.top-nav{display:flex;height:100%;margin-left:14px;font-family:"Schibsted Grotesk","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+.top-nav-group{position:relative;height:100%}
+.top-nav-tab{position:relative;display:flex;align-items:center;gap:5px;height:100%;padding:0 13px;font-size:14px;color:var(--text-secondary)}
+.top-nav-tab:is(:hover,[aria-expanded="true"],[aria-current],[data-current]){color:var(--text-primary)}
+.top-nav-tab:is([aria-current],[data-current]){font-weight:650}
+.top-nav-tab:is([aria-current],[data-current])::after{content:"";position:absolute;left:13px;right:13px;bottom:0;height:3px;background:var(--sem-brand);transform:skewX(-12deg)}
+.top-nav-tab svg{opacity:.7}
+.top-nav-panel{position:absolute;left:0;top:100%;width:304px;max-height:calc(100vh - 64px);overflow-y:auto;padding:6px;background:var(--card-background-elevated);border:1px solid var(--border-color);border-radius:0 0 6px 6px}
+.top-nav-panel button{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border-radius:4px;text-align:left}
+.top-nav-panel button:hover{background:var(--surface-hover)}
+.top-nav-panel button[aria-current]{background:var(--surface-hover)}
+.top-nav-panel button[aria-current]>svg:first-child{color:var(--sem-brand)}
+.top-nav-panel button>span{flex:1;min-width:0}
+.top-nav-panel svg{flex:none;color:var(--text-secondary)}
+.top-nav-panel b{display:block;font-size:14px;font-weight:600;line-height:1.3;color:var(--text-primary)}
+.top-nav-panel small{display:block;font-size:12px;line-height:1.35;color:var(--text-secondary)}

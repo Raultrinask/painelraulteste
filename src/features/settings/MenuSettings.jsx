@@ -18,7 +18,7 @@ export default function MenuSettings() {
   ];
   return <details className="rounded-xl border border-[var(--border-color)] bg-[var(--surface-secondary)] p-3 text-[var(--text-primary)]">
     <summary className="cursor-pointer text-sm font-semibold text-[var(--text-primary)]">Personalizar menu</summary>
-    <p className="my-2 text-xs text-[var(--text-secondary)]">Favoritos ficam no topo. Itens ocultos continuam disponíveis pela busca. Use as setas para ordenar cada grupo.</p>
+    <p className="my-2 text-xs text-[var(--text-secondary)]">Favoritos aparecem primeiro no menu Otimizar. Itens ocultos continuam disponíveis pela busca. Use as setas para ordenar cada grupo.</p>
     <div className="flex flex-wrap items-center gap-2">
       <input className="min-w-0 flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--input-background)] px-3 py-2 text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
         aria-label="Filtrar ferramentas do menu" placeholder="Filtrar ferramentas" value={query} onChange={e => setQuery(e.target.value)} />

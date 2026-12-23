@@ -2,7 +2,7 @@
  * TESTE DE ACEITAÇÃO FINAL — RAUL OTIMIZAÇÃO v7.0.0
  * Driver automatizado de validação de produção:
  * - 100+ Trocas de Páginas
- * - 50 Ciclos de Expansão/Recolhimento da Sidebar com FPS Real
+ * - 50 Aberturas e Fechamentos do Menu do Topo com FPS Real
  * - Carga Simultânea (Dashboard + Diagnósticos Concorrentes)
  * - Monitoramento de Event Loop, Memória, CPU e Processos Externos
  */
@@ -101,7 +101,7 @@ async function runAcceptanceSuite(mainWindow, app) {
     startedAt: new Date().toISOString(),
     completedAt: null,
     navigationTest: null,
-    sidebarTest: null,
+    menuTest: null,
     simultaneousLoadTest: null,
     enduranceTest: null,
     consoleErrors: [],
@@ -171,11 +171,11 @@ async function runAcceptanceSuite(mainWindow, app) {
     };
 
     // -------------------------------------------------------------------------
-    // TESTE 2: TESTE DA SIDEBAR (50 CICLOS DE EXPANSÃO / RECOLHIMENTO)
+    // TESTE 2: MENU DO TOPO (50 ABERTURAS E FECHAMENTOS)
     // -------------------------------------------------------------------------
-    console.log("\n>>> [ETAPA 2/4] INICIANDO TESTE DA SIDEBAR (50 CICLOS COM MEDIÇÃO DE FPS REAL)...");
+    console.log("\n>>> [ETAPA 2/4] INICIANDO TESTE DO MENU DO TOPO (50 CICLOS COM MEDIÇÃO DE FPS REAL)...");
 
-    const sidebarResults = await mainWindow.webContents.executeJavaScript(`
+    const menuResults = await mainWindow.webContents.executeJavaScript(`
       (async () => {
         const frameTimes = [];
         let lastFrame = performance.now();
@@ -189,26 +189,13 @@ async function runAcceptanceSuite(mainWindow, app) {
         }
         requestAnimationFrame(recordFrame);
 
-        const aside = document.querySelector('aside');
-        const pinBtn = aside ? aside.querySelector('button') : null;
+        const menus = [...document.querySelectorAll('.top-nav [data-group]')];
         let togglesCount = 0;
 
-        for (let i = 0; i < 50; i++) {
-          if (pinBtn) {
-            pinBtn.click();
-            togglesCount++;
-          } else if (aside) {
-            aside.dispatchEvent(new MouseEvent(i % 2 === 0 ? 'mouseenter' : 'mouseleave', { bubbles: true }));
-            togglesCount++;
-          }
-          // Intervalo entre toggles para medir a animação CSS (200ms)
+        for (let i = 0; i < 50 && menus.length; i++) {
+          menus[(i >> 1) % menus.length].click();
+          togglesCount++;
           await new Promise(r => setTimeout(r, 140));
-        }
-
-        // Restaura a sidebar para o estado padrão
-        if (pinBtn) {
-          const isCurrentlyPinned = pinBtn.getAttribute('aria-label')?.includes('Desafixar');
-          if (isCurrentlyPinned) pinBtn.click();
         }
 
         running = false;
@@ -230,11 +217,11 @@ async function runAcceptanceSuite(mainWindow, app) {
       })()
     `);
 
-    console.log(`  ✅ 50 ciclos de Sidebar executados com sucesso!`);
-    console.log(`     Toggles realizados: ${sidebarResults.togglesCount}`);
-    console.log(`     FPS Médio: ${sidebarResults.avgFps} FPS | 1% Low: ${sidebarResults.p1LowFps} FPS | Máx Frame: ${sidebarResults.maxDeltaMs}ms`);
+    console.log(`  ✅ 50 ciclos do menu executados com sucesso!`);
+    console.log(`     Toggles realizados: ${menuResults.togglesCount}`);
+    console.log(`     FPS Médio: ${menuResults.avgFps} FPS | 1% Low: ${menuResults.p1LowFps} FPS | Máx Frame: ${menuResults.maxDeltaMs}ms`);
 
-    results.sidebarTest = sidebarResults;
+    results.menuTest = menuResults;
 
     // -------------------------------------------------------------------------
     // TESTE 3: CARGA SIMULTÂNEA (DASHBOARD AO VIVO + DIAGNÓSTICOS CONCORRENTES)
@@ -395,19 +382,19 @@ async function runAcceptanceSuite(mainWindow, app) {
     // CRITÉRIOS DE APROVAÇÃO FORMAL PARA DISTRIBUIÇÃO
     // -------------------------------------------------------------------------
     const passNav = navFailures === 0;
-    const passSidebar = sidebarResults.avgFps >= 55;
+    const passMenu = menuResults.togglesCount === 50 && menuResults.avgFps >= 55;
     const passStress = stressResults.success && stressResults.errors.length === 0;
     const passEventLoop = finalLoopStats.p95 < 25;
     const passMemory = heapDeltaMB < 35; // Sem vazamento descontrolado
 
-    results.approved = passNav && passSidebar && passStress && passEventLoop && passMemory;
+    results.approved = passNav && passMenu && passStress && passEventLoop && passMemory;
     results.completedAt = new Date().toISOString();
 
     console.log("\n==================================================================");
     console.log("             RELATÓRIO DE ACEITAÇÃO FINAL — RESULTADO             ");
     console.log("==================================================================");
     console.log(`- 102 Navegações:           ${passNav ? "APROVADO (0 falhas)" : "REPROVADO"}`);
-    console.log(`- 50 Ciclos Sidebar:        ${passSidebar ? `APROVADO (${sidebarResults.avgFps} FPS, ${sidebarResults.togglesCount} toggles)` : "REPROVADO"}`);
+    console.log(`- 50 Ciclos Menu:           ${passMenu ? `APROVADO (${menuResults.avgFps} FPS, ${menuResults.togglesCount} toggles)` : "REPROVADO"}`);
     console.log(`- Carga Simultânea:         ${passStress ? "APROVADO (0 erros)" : "REPROVADO"}`);
     console.log(`- Event Loop Lag P95:       ${passEventLoop ? `APROVADO (${finalLoopStats.p95}ms)` : "REPROVADO"}`);
     console.log(`- Estabilidade de Memória:  ${passMemory ? `APROVADO (Variação: ${heapDeltaMB}MB)` : "REPROVADO"}`);

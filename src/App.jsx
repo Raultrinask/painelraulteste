@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 
-import Sidebar from "./components/Sidebar.jsx";
+import SettingsModal from "./components/SettingsModal.jsx";
 import Topbar from "./components/Topbar.jsx";
 import PageTransition from "./components/PageTransition.jsx";
 import KeepAlivePages from "./components/KeepAlivePages.jsx";
@@ -105,6 +105,13 @@ export default function App() {
   });
   const [bootReady, setBootReady] = useState(false);
   const [showManualWizard, setShowManualWizard] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    const open = () => setSettingsOpen(true);
+    window.addEventListener("raul:open-settings", open);
+    return () => window.removeEventListener("raul:open-settings", open);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -220,8 +227,6 @@ export default function App() {
       <Topbar isFirstRun={false} />
 
       <div className="flex flex-1 min-h-0 w-full overflow-hidden relative">
-        <Sidebar onOpenWizard={() => setShowManualWizard(true)} />
-
         <div className="main-shell flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
           <main ref={mainContentRef} className="main-content flex-1 overflow-y-auto bg-[var(--app-background)] relative">
             <KeepAlivePages pages={KEPT_PAGES} location={location} />
@@ -247,6 +252,9 @@ export default function App() {
         </div>
       </div>
 
+      {settingsOpen && (
+        <SettingsModal isOpen onClose={() => setSettingsOpen(false)} onOpenWizard={() => setShowManualWizard(true)} />
+      )}
       {showManualWizard && (
         <FirstRunWizard
           isFirstRun={false}

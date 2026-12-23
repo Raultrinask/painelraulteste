@@ -6,8 +6,6 @@ import { Sun, Moon, Laptop, Check } from "lucide-react";
 export default function GeneralTab({
   themeMode,
   setThemeMode,
-  isPinned,
-  onTogglePin,
   reducedMotion,
   onToggleReducedMotion,
   onOpenWizard,
@@ -62,33 +60,6 @@ export default function GeneralTab({
         </h3>
 
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--border-color)]">
-            <div>
-              <p className="font-semibold text-[var(--text-primary)]">Fixar barra lateral</p>
-              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                Mantém o menu lateral sempre expandido ao lado do conteúdo.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isPinned}
-              onClick={onTogglePin}
-              aria-label="Alternar fixação da barra lateral"
-              className={`mono-switch relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${
-                isPinned ? "bg-[var(--solid)]" : "bg-[var(--border-color)]"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-                  isPinned
-                    ? "translate-x-6 bg-[var(--on-solid)]"
-                    : "translate-x-1 bg-[var(--card-background)] border border-[var(--border-color)]"
-                }`}
-              />
-            </button>
-          </div>
-
           <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[var(--surface-secondary)] border border-[var(--border-color)]">
             <div>
               <p className="font-semibold text-[var(--text-primary)]">Reduzir animações</p>
