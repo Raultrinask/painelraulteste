@@ -34,7 +34,7 @@ $grupos=@{
  sistema='disable_windows_ai disable_cross_device_sync disable_telemetry disable_telemetry_tasks disable_bing_websearch disable_wsearch disable_sysmain disable_start_recommendations powershell_telemetry_optout disable_wpbt disable_wu_p2p'
  tela='disable_mpo disable_fse dxgi_flip_model disable_gamebar disable_gamebar_recording system_profile_games system_profile_responsiveness optimize_keyboard_response disable_sticky_keys'
 }
-$grupos.todos=$grupos.lote+' '+$grupos.visual+' '+$grupos.sistema+' '+$grupos.tela; $grupos.painel=$grupos.todos
+$grupos.todos=$grupos.lote+' '+$grupos.visual+' '+$grupos.sistema+' '+$grupos.tela; $grupos.painel=$grupos.todos; $grupos['todos-2']=$grupos.todos
 $r='resources\scripts'
 foreach($t in ("$($grupos[$Cenario])" -split ' ' | ? {$_})){ $o=& powershell -NoProfile -ExecutionPolicy Bypass -File $r\optimize.ps1 -Tweak $t -Action apply -SnapshotDir "$pwd\snap" 2>&1; "$t -> $LASTEXITCODE $(if($LASTEXITCODE){$o})" }
 if($Cenario -like 'servicos*'){
@@ -52,7 +52,7 @@ reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperienc
 foreach($i in 1..8){$w=Get-Process WWAHost,StartMenuExperienceHost -ErrorAction SilentlyContinue | ? {$_.Name -eq 'WWAHost'}; if($w){$w|Stop-Process -Force}; Start-Sleep 1}
 if($Cenario -eq 'painel'){
  Invoke-WebRequest (Invoke-RestMethod https://api.github.com/repos/Raultrinask/painelraulteste/releases/tags/v7.7.1).assets.Where({$_.name -like '*.exe'})[0].browser_download_url -OutFile $env:TEMP\p.exe -UseBasicParsing
- Start-Process $env:TEMP\p.exe '/S' -Wait
+ Start-Process $env:TEMP\p.exe '/S'; foreach($i in 1..60){Start-Sleep 2; if(!(Get-Process p -ErrorAction SilentlyContinue)){break}}
  $exe=Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter 'Raul*.exe' -ErrorAction SilentlyContinue | ? {$_.Name -notlike '*ninstall*'} | select -First 1
  "painel: $($exe.FullName)"; if(!(Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue)){Start-Process $exe.FullName}; Start-Sleep 15; "processos do painel: $(@(Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue).Count)"; Foto 'painel'
 }
@@ -64,7 +64,7 @@ function Clique($x,$y){[U]::SetCursorPos($x,$y)|Out-Null; Espera 80; [U]::mouse_
 function Tecla($k){[U]::keybd_event($k,0,0,[UIntPtr]::Zero); Espera 40; [U]::keybd_event($k,0,2,[UIntPtr]::Zero)}
 foreach($i in 1..5){Espera 1200; $a=$script:cliques; Clique 500 600; if($script:cliques -gt $a){break}; Tecla 0x1B; $f.Activate()} "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
 if($script:cliques -eq $a){Foto 'preparo'; "PREPARO FALHOU"; "FIM"; exit 0}
-[U]::Combo(); Espera 6000; "primeira: $([U]::At(500,360))"
+[U]::Combo(); foreach($i in 1..60){Espera 500; if([U]::At(500,360) -like '*Shell_SystemDialog*'){break}}; Espera 800; "primeira: $([U]::At(500,360))"
 if([U]::At(500,360) -like '*Shell_SystemDialog*'){Clique 386 429; Espera 2500; "apos permitir: $([U]::At(500,360))"}
 Foto 'permitido'; Tecla 0x1B; Espera 1500
 $ruim=0
