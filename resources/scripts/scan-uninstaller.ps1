@@ -12,33 +12,44 @@ function ConvertTo-SafeJsonText {
     return ([regex]::Replace([string]$Value, '\p{Cc}', ' ')).Trim()
 }
 
-$RegistryPaths = @(
-    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
-    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+# Leitura direta pelo .NET: o provedor de Registro do PowerShell é várias vezes mais lento com muitos programas.
+$Sources = @(
+    @([Microsoft.Win32.Registry]::LocalMachine, 'HKLM\', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'),
+    @([Microsoft.Win32.Registry]::LocalMachine, 'HKLM\', 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'),
+    @([Microsoft.Win32.Registry]::CurrentUser, 'HKCU\', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
 )
+$Seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 
-foreach ($Path in $RegistryPaths) {
-    $Keys = Get-ItemProperty $Path -ErrorAction SilentlyContinue
-    foreach ($Key in $Keys) {
-        if (-not $Key.DisplayName) { continue }
-        if ($Key.SystemComponent -eq 1 -or $Key.ParentKeyName) { continue }
+foreach ($Source in $Sources) {
+    $Root = $Source[0].OpenSubKey($Source[2])
+    if (-not $Root) { continue }
+    foreach ($Id in $Root.GetSubKeyNames()) {
+        $Key = $null
+        try { $Key = $Root.OpenSubKey($Id) } catch { }
+        if (-not $Key) { continue }
+        try {
+            $Name = ConvertTo-SafeJsonText $Key.GetValue('DisplayName')
+            if (-not $Name) { continue }
+            if ($Key.GetValue('SystemComponent') -eq 1 -or $Key.GetValue('ParentKeyName')) { continue }
+            $Version = ConvertTo-SafeJsonText $Key.GetValue('DisplayVersion')
+            if (-not $Seen.Add($Name + [char]10 + $Version)) { continue }
+            $Size = $Key.GetValue('EstimatedSize')
 
-        $Results.Add([PSCustomObject]@{
-            id = (ConvertTo-SafeJsonText $Key.PSChildName)
-            key = ($Path.Substring(0, $Path.Length - 1) -replace ':\\', '\' -replace '^HKCU\\Software', 'HKCU\SOFTWARE') + $Key.PSChildName
-            name = (ConvertTo-SafeJsonText $Key.DisplayName)
-            version = (ConvertTo-SafeJsonText $Key.DisplayVersion)
-            publisher = (ConvertTo-SafeJsonText $Key.Publisher)
-            installDate = (ConvertTo-SafeJsonText $Key.InstallDate)
-            uninstallString = (ConvertTo-SafeJsonText $Key.UninstallString)
-            installLocation = (ConvertTo-SafeJsonText $Key.InstallLocation)
-            displayIcon = (ConvertTo-SafeJsonText $Key.DisplayIcon)
-            size = if ($Key.EstimatedSize -match '^\d+$') { [int64]$Key.EstimatedSize } else { 0 }
-        })
+            $Results.Add([PSCustomObject]@{
+                id = (ConvertTo-SafeJsonText $Id)
+                key = $Source[1] + $Source[2] + '\' + $Id
+                name = $Name
+                version = $Version
+                publisher = (ConvertTo-SafeJsonText $Key.GetValue('Publisher'))
+                installDate = (ConvertTo-SafeJsonText $Key.GetValue('InstallDate'))
+                uninstallString = (ConvertTo-SafeJsonText $Key.GetValue('UninstallString'))
+                installLocation = (ConvertTo-SafeJsonText $Key.GetValue('InstallLocation'))
+                displayIcon = (ConvertTo-SafeJsonText $Key.GetValue('DisplayIcon'))
+                size = if ("$Size" -match '^\d+$') { [int64]$Size } else { 0 }
+            })
+        } finally { $Key.Dispose() }
     }
+    $Root.Dispose()
 }
 
-$UniqueResults = @($Results | Group-Object name, version | ForEach-Object { $_.Group[0] })
-
-ConvertTo-Json -InputObject @($UniqueResults) -Compress -Depth 4
+ConvertTo-Json -InputObject @($Results.ToArray()) -Compress -Depth 4

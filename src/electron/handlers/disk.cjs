@@ -1,6 +1,5 @@
 const { execFile } = require("child_process");
 const util = require("util");
-const { runPowerShell } = require("./_runner.cjs");
 const { runPersistentPs } = require("./_psWorker.cjs");
 
 const execFilePromise = util.promisify(execFile);
@@ -23,19 +22,16 @@ function registerDiskHandlers(ipcMain) {
 
     inFlightDiskList = (async () => {
       try {
+        // DriveInfo em vez de WMI: a consulta não trava quando o serviço WMI do Windows está lento ou parado.
         const psCommand =
-          "$disks = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop | " +
-          "Select-Object DeviceID, VolumeName, " +
-          "@{Name='SizeGB';Expression={[math]::Round($_.Size / 1GB, 1)}}, " +
-          "@{Name='FreeGB';Expression={[math]::Round($_.FreeSpace / 1GB, 1)}}); " +
+          "$disks = @(foreach ($d in [IO.DriveInfo]::GetDrives()) { if ($d.DriveType -ne 'Fixed') { continue }; " +
+          "$label = ''; $size = 0; $free = 0; " +
+          "try { if ($d.IsReady) { $label = $d.VolumeLabel; $size = $d.TotalSize; $free = $d.TotalFreeSpace } } catch {}; " +
+          "[PSCustomObject]@{ DeviceID = $d.Name.TrimEnd('\\'); VolumeName = $label; " +
+          "SizeGB = [math]::Round($size / 1GB, 1); FreeGB = [math]::Round($free / 1GB, 1) } }); " +
           "ConvertTo-Json -InputObject $disks -Compress";
 
-        let result = null;
-        try {
-          result = await runPersistentPs(psCommand, 10_000);
-        } catch (_) {
-          result = await runPowerShell("-Command", [psCommand], { timeoutMs: 10_000 }).promise;
-        }
+        const result = await runPersistentPs(psCommand, 10_000);
         if (result && result.ok && result.stdout) {
           const raw = String(result.stdout).trim();
           if (raw) {

@@ -123,7 +123,7 @@ export default function Apps() {
 
   // Carregamento de dados com suporte a force refresh
   const loadApps = useCallback(async (force = false) => {
-    setLoading(true);
+    setLoading(force || !peekPanelRead("apps:list")?.ok);
     try {
       if (window.api && typeof window.api.invoke === "function") {
         const res = await panelRead("apps:list", { force }, force);
@@ -296,7 +296,7 @@ export default function Apps() {
   };
 
   if (loading) {
-    return <TabLoading title="Verificando Aplicativos" message="Medindo cache em disco e rotinas de inicialização..." />;
+    return <TabLoading heading="Apps" title="Verificando Aplicativos" message="Medindo cache em disco e rotinas de inicialização..." />;
   }
 
   return (

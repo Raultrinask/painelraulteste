@@ -58,11 +58,11 @@ async function checkIsAdmin(force = false) {
         stdout = res.stdout;
       }
       cachedAdminStatus = String(stdout || "").trim().toLowerCase() === "true";
+      lastAdminCheck = Date.now();
+      return cachedAdminStatus;
     } catch (_) {
-      cachedAdminStatus = false;
+      return false; // Sem resposta do Windows: não guarda, para a próxima consulta tentar de novo.
     }
-    lastAdminCheck = Date.now();
-    return cachedAdminStatus;
   })();
 
   try {

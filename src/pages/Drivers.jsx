@@ -52,7 +52,7 @@ export default function Drivers() {
 
   const scan = useCallback(async (force=false) => {
     if (!window.api) { setScanning(false); return; }
-    setScanning(true);
+    setScanning(force || !peekPanelRead("drivers:scan"));
     setError(null);
     try {
       const resp = await panelRead("drivers:scan", undefined, force);
@@ -126,7 +126,7 @@ export default function Drivers() {
     0
   );
 
-  if(scanning) return <TabLoading title="Detectando dispositivos" message="Consultando os drivers instalados no Windows…"/>;
+  if(scanning) return <TabLoading heading="Drivers e Dispositivos" title="Detectando dispositivos" message="Consultando os drivers instalados no Windows…"/>;
   return (
     <div className="mx-auto max-w-[1500px] space-y-5 px-4 pb-20 pt-4 md:px-7 animate-fade-in">
       {/* Cabeçalho */}

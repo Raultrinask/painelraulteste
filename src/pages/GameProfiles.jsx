@@ -109,7 +109,7 @@ export default function GameProfiles(){
     (!category||g.category===category)&&(filter==="all"||!!g.optimized===(filter==="active"))&&
     [g.name,g.publisher,g.category,...(g.executables||[])].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   useEffect(()=>{if(expanded&&games.length)document.getElementById("game-"+expanded)?.scrollIntoView({block:"start"});},[expanded,games.length]);
-  if(busy==="initial")return <TabLoading fullHeight title="Preparando biblioteca" message="Procurando jogos nos discos e nas bibliotecas locais…"/>;
+  if(busy==="initial")return <TabLoading fullHeight heading="Meus jogos" title="Preparando biblioteca" message="Procurando jogos nos discos e nas bibliotecas locais…"/>;
   return <section className="mx-auto max-w-6xl space-y-5 pb-8">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold text-white">Meus jogos</h1>

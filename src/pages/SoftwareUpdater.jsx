@@ -1,4 +1,4 @@
-import { panelRead, dropRead } from "../lib/panelReads.mjs";
+import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import TabLoading from "../components/TabLoading.jsx";
 import VirtualList from "../components/VirtualList.jsx";
@@ -169,12 +169,14 @@ export default function SoftwareUpdater() {
       return;
     }
 
-    setScanning(true);
+    const known = force ? null : peekPanelRead("software:scan");
+    setScanning(!known);
     setError(null);
     setMessage(null);
     setSelected(new Set());
 
     try {
+      if (known) setApps(normalizeApps(Array.isArray(known) ? known : known.items || known.data));
       const resp = await panelRead("software:scan", undefined, force);
 
       if (resp?.ok === false) {
@@ -380,7 +382,7 @@ export default function SoftwareUpdater() {
     [apps]
   );
 
-  if(scanning) return <TabLoading title="Verificando atualizações" message="Consultando os aplicativos disponíveis pelo Winget…"/>;
+  if(scanning) return <TabLoading heading="Software Updater" title="Verificando atualizações" message="Consultando os aplicativos disponíveis pelo Winget…"/>;
   return (
     <div className="space-y-6">
       {/* Header */}

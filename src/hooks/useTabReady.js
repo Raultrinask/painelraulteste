@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { TAB_LOADING_MAX } from "../components/TabLoading.jsx";
 
 const warmTabs = new Set();
 
@@ -21,7 +22,7 @@ export function resetWarmTabs() {
  * - Aplica timeout de segurança para nunca prender o usuário em tela de carregamento.
  */
 export function useTabReady(tabKey, initFn = null, options = {}) {
-  const { skipIfWarm = true, isReady = false, timeoutMs = 8000 } = options;
+  const { skipIfWarm = true, isReady = false, timeoutMs = TAB_LOADING_MAX } = options;
   // Uma visita anterior não preserva o estado local de uma página desmontada.
   const alreadyWarm = Boolean(isReady || (!initFn && skipIfWarm && tabKey && warmTabs.has(tabKey)));
 

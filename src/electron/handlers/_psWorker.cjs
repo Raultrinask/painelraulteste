@@ -146,7 +146,7 @@ function executeOnWorker(command, timeoutMs) {
     const b64 = Buffer.from(command, "utf16le").toString("base64");
     const timer = setTimeout(() => {
       killWorker();
-      failCurrentJob(new Error(`PowerShell worker timeout (${timeoutMs}ms)`));
+      failCurrentJob(Object.assign(new Error(`PowerShell worker timeout (${timeoutMs}ms)`), { timedOut: true }));
     }, timeoutMs);
     if (typeof timer.unref === "function") timer.unref();
 
@@ -172,8 +172,10 @@ function runPersistentPs(command, timeoutMs = 15_000) {
   const run = async () => {
     try {
       return await executeOnWorker(cmd, timeoutMs);
-    } catch (_err) {
-      // Fallback once to direct execFile if worker crashed/timed out.
+    } catch (err) {
+      // Repetir uma consulta que estourou o tempo só dobraria a espera de quem está na fila.
+      if (err?.timedOut) throw err;
+      // Fallback once to direct execFile if worker crashed.
       return runDirectFallback(cmd, timeoutMs);
     }
   };

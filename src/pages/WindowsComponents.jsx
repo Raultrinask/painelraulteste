@@ -118,7 +118,8 @@ export default function WindowsComponents() {
       if (isMountedRef.current) setIsLoading(false);
       return;
     }
-    if (isMountedRef.current) setIsLoading(true);
+    const known = !force && Boolean(peekPanelRead("components:list"));
+    if (isMountedRef.current) setIsLoading(!known);
     try {
       const res = await panelRead("components:list", undefined, force);
       if (!res?.ok) throw Error(res?.error || "Falha ao consultar os componentes.");
@@ -256,11 +257,14 @@ export default function WindowsComponents() {
     [components]
   );
   const missingCount = components.length - installedCount;
+  // O catálogo padrão diz "não instalado" em tudo: só aparece depois da leitura real.
+  const known = components !== DEFAULT_COMPONENTS;
 
-  if (!tabReady) {
+  if (!known && (!tabReady || isLoading)) {
     return (
       <TabLoading
         fullHeight
+        heading="Componentes do Windows"
         title="Verificando Runtimes Windows"
         message="Analisando Visual C++, DirectX e .NET instalados…"
       />

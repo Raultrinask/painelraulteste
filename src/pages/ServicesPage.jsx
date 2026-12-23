@@ -111,11 +111,8 @@ export default function ServicesPage() {
     if (!isSilent) setIsScanning(true);
 
     try {
-      const [adminRes, res] = await Promise.all([
-        panelRead("system:isAdmin").catch(()=>null),
-        panelRead("services:list", undefined, force)
-      ]);
-      setIsAdmin(adminRes?.isAdmin === true);
+      panelRead("system:isAdmin").then((r) => setIsAdmin(r?.isAdmin === true)).catch(() => {});
+      const res = await panelRead("services:list", undefined, force);
       if (res?.ok === false) {
         throw new Error(res.error || "Não foi possível escanear os serviços.");
       }
@@ -150,7 +147,7 @@ export default function ServicesPage() {
   const openedRef = useRef(false);
   useEffect(() => {
     if (!pageActive || busy) return;
-    scanServices(openedRef.current);
+    scanServices(openedRef.current || services.length > 0);
     openedRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageActive, scanServices]);
@@ -303,7 +300,7 @@ export default function ServicesPage() {
     return list;
   }, [services, search, activeFilter]);
 
-  if (loading || isScanning) return <TabLoading title="Escaneando serviços do Windows" message="Consultando o estado e a inicialização de cada serviço…"/>;
+  if (loading || isScanning) return <TabLoading heading="Serviços do Windows" title="Escaneando serviços do Windows" message="Consultando o estado e a inicialização de cada serviço…"/>;
   return (
     <div className="mx-auto max-w-[1500px] space-y-6 px-4 pb-20 pt-5 md:px-7 animate-fade-in">
       {/* Cabeçalho */}
