@@ -52,7 +52,7 @@ export default function GameBoost() {
       if (!result?.ok) throw Error(result?.error || "Não foi possível consultar o perfil.");
       set(result);
       if (value) setEdit(null);
-      if (!result.error) say(value ? value.enabled?"Perfil salvo. Detecção ligada.":"Game Boost desligado. Ajustes temporários encerrados." : "Detecção atualizada.");
+      if (!result.error) say(value ? value.enabled?"Perfil salvo. Detecção ligada.":"Modo Partida desligado. Ajustes temporários encerrados." : "Detecção atualizada.");
     } catch(e) {say(e.message);}
     finally {setBusy(false);}
   }
@@ -63,8 +63,9 @@ export default function GameBoost() {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <Gamepad2 className="text-violet-300" size={25}/>
-        <div><h2 className="font-bold text-white">Game Boost automático</h2>
-          <p className="text-xs text-slate-400">{boostLabel(data)}{data.active.length>0 && " · "+data.changed+" ajuste(s) nesta sessão"}</p></div>
+        <div><h2 className="font-bold text-white">Modo Partida</h2>
+          <p className="text-xs text-slate-400">{boostLabel(data)}{data.active.length>0 && " · "+data.changed+" ajuste(s) nesta sessão"}</p>
+          {data.active.length>0 && data.session?.notes.length>0 && <p className="text-xs text-violet-200">{data.session.notes.join(" · ")}</p>}</div>
       </div>
       <div className="flex flex-wrap gap-2">
         {data.config.enabled && <>
@@ -72,7 +73,7 @@ export default function GameBoost() {
           <button className="btn-ghost" disabled={busy} onClick={()=>update({...data.config,enabled:false})}>Desligar e restaurar</button>
         </>}
         <button className="btn-primary" aria-expanded={!!edit} disabled={busy} onClick={()=>{setEdit(edit?null:data.config);say("");}}>
-          <Settings2 size={14}/>{edit?"Cancelar":"Configurar Game Boost"}<ChevronDown size={14}/>
+          <Settings2 size={14}/>{edit?"Cancelar":"Configurar Modo Partida"}<ChevronDown size={14}/>
         </button>
       </div>
     </div>
@@ -82,9 +83,28 @@ export default function GameBoost() {
       <span>Pico observado no jogo · {formatRam(sample.peak)}</span>
     </div>}
     {!!data.last && <p className="mt-3 text-xs text-slate-400">Última sessão · {data.last.changed} ajuste(s) · variação geral de RAM disponível {diff>0?"+":""}{diff} MiB. Outros apps também influenciam esse valor.</p>}
+    {data.session?.error && <p role="alert" className="mt-3 text-xs text-amber-200">{data.session.error}</p>}
     {(data.error || message || busy) && <p role="status" className="mt-3 text-xs text-violet-200">{busy?"Verificando processos…":data.error||message}</p>}
     {edit && <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4 border-t border-white/10 pt-4">
       <p className="text-xs leading-5 text-slate-300">Com o painel aberto ou minimizado, a cada 15 s o perfil procura os jogos marcados. Durante a partida, os apps escolhidos em segundo plano recebem prioridade de memória menor e podem levar mais tempo para responder. A prioridade original volta ao fechar o último jogo ou sair do painel.</p>
+      {data.profile && <div className="rounded-xl bg-violet-500/10 p-3 text-xs leading-5 text-violet-100">
+        <div className="flex flex-wrap items-center justify-between gap-2"><strong>Para este PC</strong>
+          <button className="btn-ghost" onClick={()=>setEdit({...cfg,...data.profile.recommended})}>Usar o recomendado</button></div>
+        {data.profile.notes.map(n=><p key={n}>{n}</p>)}
+      </div>}
+      <div className="grid gap-2 lg:grid-cols-3">
+        {[["efficiency","Apps de fundo em modo eficiência","Usam menos processador. Voz e música ficam de fora."],
+          ["pause","Pausar tarefas do Windows","Indexação e desfragmentação esperam a partida acabar."]].map(([key,title,detail])=>
+          <label key={key} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 p-3 text-xs">
+            <input type="checkbox" className="mt-0.5 accent-violet-500" checked={!!cfg[key]} onChange={()=>setEdit({...cfg,[key]:!cfg[key]})}/>
+            <span><b className="block text-slate-100">{title}</b><span className="text-slate-400">{detail}</span></span>
+          </label>)}
+        <label className="rounded-xl border border-white/10 p-3 text-xs"><b className="block text-slate-100">Anti-lag da casa</b>
+          <span className="text-slate-400">Limite de envio de cada app marcado, menos voz e música.</span>
+          <select className="mt-2 block w-full rounded-lg bg-[#191925] p-2 text-slate-100" value={cfg.uploadLimit||0} onChange={e=>setEdit({...cfg,uploadLimit:Number(e.target.value)})}>
+            <option value={0}>Sem limite</option>{[1,2,5].map(n=><option key={n} value={n}>{n} Mb/s por app</option>)}
+          </select></label>
+      </div>
       <div className="grid gap-4 xl:grid-cols-2">
         <Options title="Jogos que ativam o perfil" items={data.games} selected={cfg.games} toggle={id=>toggle("games",id)}/>
         <Options title="Apps que podem esperar" items={data.apps.map(a=>({id:a.key,name:a.label}))} selected={cfg.apps} toggle={id=>toggle("apps",id)}/>

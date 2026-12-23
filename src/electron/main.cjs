@@ -425,6 +425,8 @@ safeHandle("optimization:hardwareStatus", async (_event, options = {}) => {
 
 // A confirmação usa o GUID ativo, mesmo com vários planos de mesmo nome.
 require("./handlers/gpuSettings.cjs").registerGpuSettings(ipcMain, getWin);
+require("./handlers/displayMode.cjs").registerDisplay(ipcMain);
+require("./handlers/networkProof.cjs").registerNetworkProof(ipcMain);
 const powerManager = require("./handlers/powerManager.cjs");
 safeHandle("power_manager:createRaulPlan", () => powerManager.activateRaul());
 safeHandle("power_manager:getPlans", async () => {

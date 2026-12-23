@@ -1,5 +1,6 @@
 import StartupManager from "./StartupManager.jsx";
 import React, { useState } from "react";
+import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import { Gauge, RotateCcw, ChevronRight, ExternalLink } from "lucide-react";
 import { MiB } from "./trends.mjs";
 
@@ -17,6 +18,7 @@ export default function MemorySaver({ profile, apps, failed, usage, refresh, com
   const [working,setWorking]=useState("");
   const [notice,setNotice]=useState(null);
   const [before,setBefore]=useState(null);
+  const [closing,askClose]=useState(null);
   const list=apps || [];
   const selected=list.filter(a=>keys.includes(a.key) && a.count>a.managed+(a.boosted||0));
   const managed=list.filter(a=>a.managed>0);
@@ -44,6 +46,18 @@ export default function MemorySaver({ profile, apps, failed, usage, refresh, com
     finally { setWorking(""); refresh(); }
   }
 
+  // Fecha só depois do sim da pessoa, e como o X da janela: o app ainda pode pedir para salvar.
+  async function close(app) {
+    askClose(null);
+    setWorking("close");
+    setNotice(null);
+    try {
+      const res=await window.api.invoke("memory:close-app",app.key);
+      if (!res?.ok) throw Error(res?.error || "O app não respondeu.");
+      setNotice(res.closed ? {text:app.label+" fechado."} : {warning:true,text:app.label+" ainda está aberto. Ele pode estar pedindo para salvar algo ou continuar na bandeja do Windows."});
+    } catch(e) { setNotice({warning:true,text:e.message}); }
+    finally { setWorking(""); refresh(); }
+  }
   async function open(id) {
     try {
       const result=await window.api.invoke("memory:settings",id);
@@ -82,16 +96,21 @@ export default function MemorySaver({ profile, apps, failed, usage, refresh, com
               <span className="min-w-0">
                 <span className="block truncate text-slate-100" title={a.label}>{a.label}</span>
                 <small className="block text-slate-400">{fmt(a.bytes)} · {a.count} proc.</small>
-                {a.boosted>0 && <small className="block text-violet-300">{a.boosted} com Game Boost</small>}
+                {a.boosted>0 && <small className="block text-violet-300">{a.boosted} com Modo Partida</small>}
                 {a.managed>0 && <small className="text-emerald-300">{a.managed} com ajuste salvo</small>}
               </span>
+              <button type="button" className="ml-auto shrink-0 text-xs text-violet-300 hover:underline" aria-label={"Fechar "+a.label}
+                disabled={!!working} onClick={e=>{e.preventDefault();askClose(a);}}>Fechar</button>
             </label>)}
           </div>}
-        <p className="mt-3 text-xs text-slate-400">{selected.length ? "Uso atual dos grupos selecionados · "+fmt(total)+". A economia depende da demanda do sistema." : "Nenhum app será fechado. O ajuste vale só para os processos atuais."}</p>
+        <p className="mt-3 text-xs text-slate-400">{selected.length ? "Uso atual dos grupos selecionados · "+fmt(total)+". A economia depende da demanda do sistema." : "Reduzir prioridade não fecha nenhum app. O ajuste vale só para os processos atuais."}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn-primary" disabled={!!working || failed || !selected.length} onClick={()=>change("apply")}>{working==="apply"?"Aplicando…":"Reduzir prioridade"}</button>
           <button className="btn-ghost" disabled={!!working || !managed.length} onClick={()=>change("undo")}><RotateCcw size={14}/>{working==="undo"?"Restaurando…":"Desfazer todos"}</button>
         </div>
+        <ConfirmDialog open={!!closing} title={"Fechar "+(closing?.label||"")+"?"} confirmLabel="Fechar app"
+          message={"Ele está usando "+fmt(closing?.bytes||0)+". Salve o que estiver fazendo nele antes de continuar."}
+          onConfirm={()=>close(closing)} onCancel={()=>askClose(null)}/>
         {notice && <p role="status" className={"mt-3 text-xs leading-5 "+(notice.warning ? "text-amber-200" : "text-emerald-300")}>{notice.text}</p>}
       </div>
       <div className="min-w-0">

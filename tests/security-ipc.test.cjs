@@ -174,7 +174,7 @@ test("safeCleanTempDir limpa arquivos temporários mas preserva alvo de junction
   }
 });
 
-test("Block 5: parseDiscordMessageLink, trava de apps/otimização e catálogo único de 36 tweaks", async () => {
+test("Block 5: parseDiscordMessageLink, trava de apps/otimização e catálogo único de 37 tweaks", async () => {
   // 1. Parser de links de mensagem Discord
   const parsed = parseDiscordMessageLink("https://discord.com/channels/123456789012345678/234567890123456789/345678901234567890");
   assert.deepEqual(parsed, {
@@ -191,11 +191,11 @@ test("Block 5: parseDiscordMessageLink, trava de apps/otimização e catálogo �
   // 2. Paridade 1-para-1 entre tweaksCatalog.js (frontend) e optimization.cjs (backend Electron)
   const catalogUrl = pathToFileURL(path.resolve(__dirname, "../src/config/tweaksCatalog.js")).href;
   const { TWEAKS_CATALOG } = await import(catalogUrl);
-  assert.equal(TWEAKS_CATALOG.length, 36);
-  assert.equal(ELECTRON_TWEAKS.length, 36);
+  assert.equal(TWEAKS_CATALOG.length, 37);
+  assert.equal(ELECTRON_TWEAKS.length, 37);
   const frontIds = new Set(TWEAKS_CATALOG.map((t) => t.id));
   const backIds = new Set(ELECTRON_TWEAKS.map((t) => t.id));
-  assert.deepEqual([...frontIds].sort(), [...backIds].sort(), "Catálogo do frontend deve espelhar os 36 IDs do backend");
+  assert.deepEqual([...frontIds].sort(), [...backIds].sort(), "Catálogo do frontend deve espelhar os 37 IDs do backend");
 
   // 3. Mutex serializado de apps.cjs e persistência atômica
   const order = [];

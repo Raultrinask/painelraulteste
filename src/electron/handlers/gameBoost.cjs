@@ -2,6 +2,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { GAMES } = require("./gameProfiles.cjs");
+const { pcProfile } = require("./pcProfile.cjs");
+const { LIMITS } = require("./matchSession.cjs");
 
 const games = GAMES.map(({id,name,executables})=>({
   id,name,keys:executables.map(x=>x.toLowerCase().replace(/\.exe$/,""))
@@ -14,14 +16,18 @@ function validate(input,apps) {
       (input.enabled && (!input.games.length || !input.apps.length))) {
     throw Error("Selecione pelo menos um jogo e um aplicativo compatível.");
   }
-  return {enabled:input.enabled, games:unique(input.games), apps:unique(input.apps)};
+  const {efficiency=false,pause=false,uploadLimit=0}=input;
+  if (typeof efficiency!=="boolean" || typeof pause!=="boolean" || !LIMITS.includes(uploadLimit)) throw Error("Opção do Modo Partida inválida.");
+  return {enabled:input.enabled, games:unique(input.games), apps:unique(input.apps), efficiency, pause, uploadLimit};
 }
 
-function createBoost({file,list,get,apps,free=os.freemem}) {
-  let config={enabled:false,games:[],apps:[]}, error="";
+const noSession={start:async()=>{},restore:async()=>{},pending:()=>false,notes:()=>[]};
+function createBoost({file,list,get,apps,free=os.freemem,session=noSession,profile=()=>pcProfile({threads:os.cpus().length,total:os.totalmem()})}) {
+  let config={enabled:false,games:[],apps:[],efficiency:false,pause:false,uploadLimit:0}, error="";
+  let sessionError="";
   try {
     if (fs.existsSync(file)) config=validate(JSON.parse(fs.readFileSync(file,"utf8")),apps);
-  } catch {error="Preferência inválida. Configure o Game Boost novamente.";}
+  } catch {error="Preferência inválida. Configure o Modo Partida novamente.";}
   let idle=null,peak=null,base=null;
   let active=[], changed=0, before=null, last=null, checkedAt=null, stopping=false;
   let queue=Promise.resolve();
@@ -33,17 +39,23 @@ function createBoost({file,list,get,apps,free=os.freemem}) {
     return next;
   };
   const status=()=>({ok:true, config, active, changed, checkedAt, before, last, error, base,peak,
+    profile:profile(), session:{notes:session.notes(),error:sessionError},
     games:games.map(({id,name})=>({id,name})),
     apps:[...apps].map(([key,label])=>({key,label}))});
 
   async function restore(groups) {
     recovery=true;
+    // Os dois lados são tentados sempre: uma falha nos serviços não prende a prioridade dos apps, nem o contrário.
+    let sessionFailure=null;
+    if (session.pending()) await session.restore().catch(e=>{sessionFailure=e;});
+    sessionError=sessionFailure?.message||"";
     const saver=get();
     const keys=unique(saver.automated().map(r=>r.key));
     if (keys.length) {
       const res=await saver.change("undo",keys,"boost",groups);
       if (res.pending) throw Error("Restauração pendente. O painel tentará novamente.");
     }
+    if (sessionFailure) throw sessionFailure;
     if (before!==null) last={before,after:free(),changed,endedAt:Date.now(),base,peak};
     base=null;peak=null;
     active=[]; changed=0; before=null; seen.clear(); recovery=false;
@@ -52,7 +64,7 @@ function createBoost({file,list,get,apps,free=os.freemem}) {
   async function scan() {
     if (stopping) return status();
     try {
-      if (!recovery && !config.enabled && !get().automated().length && before===null) return status();
+      if (!recovery && !config.enabled && !get().automated().length && !session.pending() && before===null) return status();
       if (recovery) await restore();
       const groups=await list();
       const running=new Set(groups.map(g=>g.key));
@@ -64,17 +76,20 @@ function createBoost({file,list,get,apps,free=os.freemem}) {
       } else {
         if (before===null) {
           // Recupera uma sessão interrompida antes de iniciar outra.
-          if (get().automated().length) await restore(groups);
+          if (get().automated().length || session.pending()) await restore(groups);
           base=idle && checkedAt-idle.at<45000 ? idle.used : null;
           idle=null;
           before=free();
+          // Falha aqui não impede o restante do Modo Partida.
+          try { await session.start(config); sessionError=""; }
+          catch(e) { sessionError=e.message; }
         }
         active=detected.map(g=>g.name);
         peak=Math.max(peak||0,os.totalmem()-free());
         const selected=groups.filter(g=>config.apps.includes(g.key));
         const fresh=selected.filter(g=>g.pids.some(pid=>!seen.has(pid)));
         if (fresh.length) {
-          const res=await get().change("apply",fresh.map(g=>g.key),"boost",groups);
+          const res=await get().change("apply",fresh.map(g=>g.key),"boost",groups,config.efficiency);
           changed+=res.changed;
         }
         seen.clear();
@@ -100,7 +115,7 @@ function createBoost({file,list,get,apps,free=os.freemem}) {
       catch (e) {error=e.message;return status();}
       return scan();
     }),
-    needsWork:()=>recovery || config.enabled || before!==null || get().automated().length>0,
+    needsWork:()=>recovery || config.enabled || before!==null || session.pending() || get().automated().length>0,
     stop:()=>{stopping=true;return run(()=>restore());}
   };
 }
@@ -108,7 +123,11 @@ function createBoost({file,list,get,apps,free=os.freemem}) {
 let controller, timer, closing=false, start;
 function register(ipcMain,get,list,apps) {
   const instance=()=>{
+    const {createMatchSession,nativeCall}=require("./matchSession.cjs");
+    const {getScriptPath,checkIsAdmin}=require("./_runner.cjs");
     if (!controller) controller=createBoost({get,list,apps,
+      session:createMatchSession({file:path.join(require("electron").app.getPath("userData"),"match-session.json"),
+        isAdmin:checkIsAdmin,call:(mode,data)=>nativeCall(getScriptPath("match-session.ps1"),mode,data)}),
       file:path.join(require("electron").app.getPath("userData"),"game-boost.json")});
     return controller;
   };

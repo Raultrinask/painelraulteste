@@ -23,6 +23,7 @@ const expected={
   disable_office_telemetry:[...pairs("HKCU:\\Software\\Microsoft\\Office\\16.0\\Common\\Telemetry","EnableLogging"), ...pairs("HKCU:\\Software\\Microsoft\\Office\\16.0\\Common\\Feedback","Enabled")],
   disable_start_recommendations:["HKCU:","HKLM:"].flatMap(h=>pairs(h+policies,"HideRecommendedSection")),
   optimize_keyboard_response:pairs("HKCU:\\Control Panel\\Keyboard",":KeyboardDelay",":KeyboardSpeed"),
+  disable_mouse_acceleration:pairs("HKCU:\\Control Panel\\Mouse",":MouseSpeed",":MouseThreshold1",":MouseThreshold2"),
   disable_sticky_keys:["StickyKeys","ToggleKeys","Keyboard Response"].flatMap(k=>pairs("HKCU:\\Control Panel\\Accessibility\\"+k,":Flags")),
   disable_wu_p2p:pairs("HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization","DODownloadMode"),
   classic_context_menu:pairs("HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32",":"),

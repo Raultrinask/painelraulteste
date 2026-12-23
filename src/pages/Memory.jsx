@@ -227,6 +227,11 @@ export default function Memory() {
                   {autoStandby.lastFreedMb > 0 ? ` · ${autoStandby.lastFreedMb.toLocaleString("pt-BR")} MB liberados` : ""}
                 </div>
               )}
+              {autoStandby.lastSkippedAt && autoStandby.lastSkippedAt > (autoStandby.lastRunAt || 0) && (
+                <div className="mt-1 text-[10.5px] text-[var(--text-muted)]">
+                  {new Date(autoStandby.lastSkippedAt).toLocaleTimeString("pt-BR")} · Não precisou limpar. Há memória livre e o cache ajuda o PC.
+                </div>
+              )}
             </div>
             <button
               type="button"
