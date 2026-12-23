@@ -47,6 +47,8 @@ if($Cenario -eq 'bloatware'){
 if($Cenario -ne 'base'){ Stop-Process -Name dwm -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
 Stop-Process -Name explorer,SnippingTool,StartMenuExperienceHost -Force -ErrorAction SilentlyContinue; Start-Sleep 8
 if(!(Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process explorer; Start-Sleep 5}
+reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f | Out-Null
+foreach($i in 1..8){$w=Get-Process WWAHost,StartMenuExperienceHost -ErrorAction SilentlyContinue | ? {$_.Name -eq 'WWAHost'}; if($w){$w|Stop-Process -Force}; Start-Sleep 1}
 $script:cliques=0
 $f=New-Object Windows.Forms.Form; $f.Text='alvo'; $f.StartPosition='Manual'; $f.SetBounds(100,60,820,600); $f.TopMost=$false
 $b=New-Object Windows.Forms.Button; $b.Dock='Fill'; $b.Text='ALVO'; $b.Add_MouseDown({$script:cliques++}); $f.Controls.Add($b); $f.Show(); $f.Activate()
@@ -54,19 +56,20 @@ function Espera($ms){$w=[Diagnostics.Stopwatch]::StartNew(); while($w.ElapsedMil
 function Clique($x,$y){[U]::SetCursorPos($x,$y)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Espera 60; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Espera 150}
 function Tecla($k){[U]::keybd_event($k,0,0,[UIntPtr]::Zero); Espera 40; [U]::keybd_event($k,0,2,[UIntPtr]::Zero)}
 Espera 1500; $a=$script:cliques; Clique 500 600; "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
-[U]::Combo(); Espera 7000; "primeira: $([U]::At(500,360))"
+if($script:cliques -eq $a){Foto 'preparo'; "PREPARO FALHOU"; "FIM"; exit 0}
+[U]::Combo(); Espera 6000; "primeira: $([U]::At(500,360))"
 if([U]::At(500,360) -like '*Shell_SystemDialog*'){Clique 386 429; Espera 2500; "apos permitir: $([U]::At(500,360))"}
 Foto 'permitido'; Tecla 0x1B; Espera 1500
 $ruim=0
 foreach($n in 1..14){
  $modo=@('recorte','esc','duplo')[$n%3]
  [U]::Combo(); if($modo -eq 'duplo'){Espera 250;[U]::Combo()}
- $w=[Diagnostics.Stopwatch]::StartNew(); while([U]::At(500,360) -notlike 'SnippingTool*' -and $w.ElapsedMilliseconds -lt 6000){Espera 60}
- $abriu=[U]::At(500,360) -like 'SnippingTool*'; $t=$w.ElapsedMilliseconds; Espera 900
+ $w=[Diagnostics.Stopwatch]::StartNew(); while([U]::At(500,360) -notlike 'SnippingTool*' -and $w.ElapsedMilliseconds -lt 4000){Espera 60}
+ $abriu=[U]::At(500,360) -like 'SnippingTool*'; $t=$w.ElapsedMilliseconds; Espera 700
  if($n -eq 2){Foto 'aberta'}
  if($modo -eq 'esc'){Tecla 0x1B}else{
   [U]::SetCursorPos(250,250)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); foreach($d in 1..8){[U]::SetCursorPos(250+$d*30,250+$d*20)|Out-Null; Espera 25}; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
- Espera 2500; $sob=[U]::At(500,600); $a=$script:cliques; Clique 500 600; $ok=$script:cliques -gt $a; if(!$ok){$ruim++; if($ruim -le 2){Foto "presa$n"}}
+ Espera 1500; $sob=[U]::At(500,600); $a=$script:cliques; Clique 500 600; $ok=$script:cliques -gt $a; if(!$ok){$ruim++; if($ruim -le 2){Foto "presa$n"}}
  "$n $modo abriu=$abriu ${t}ms clique=$ok sob=$sob"
  if(!$ok){Tecla 0x1B; Espera 800}
 }
