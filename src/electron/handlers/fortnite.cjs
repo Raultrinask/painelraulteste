@@ -94,7 +94,7 @@ function registerFortnite(ipc,app) {
     const [root,card,open,info]=await Promise.all([install(),video(),running().catch(()=>null),
       manager.inspect().catch(e=>({warning:e.code?"Não foi possível ler o arquivo de vídeo. Abra o jogo e salve as configurações primeiro.":e.message}))]);
     const pc={ram:Math.round(os.totalmem()/1073741824),threads:os.cpus().length,video:card};
-    return {ok:true,installed:!!root,open,pc,recommended:recommend(pc),presets,...info};
+    return {ok:true,installed:!!root,open,pc,recommended:recommend(pc),latency:require("./pcAdvisor.cjs").latencyTip("fortnite",card?.name),presets,...info};
   });
   ipc.handle("fortnite:configure",async(_,input)=>{
     try {

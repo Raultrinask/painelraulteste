@@ -936,20 +936,20 @@ async function testNetworkHealth(targetHost = "1.1.1.1") {
   const bloatDelta = Math.max(0, loadedPing - idlePing);
   let bloatGrade = "A+ (Excelente)";
   let bloatColor = "text-emerald-400";
-  let bloatDesc = "Roteador não acumula filas de buffer. Tempo de resposta limpo mesmo em download.";
+  let bloatDesc = "Pacotes grandes chegam quase tão rápido quanto os pequenos.";
 
   if (bloatDelta > 30) {
-    bloatGrade = "D (Bufferbloat Alto)";
+    bloatGrade = "D (Alto)";
     bloatColor = "text-rose-400";
-    bloatDesc = "O modem/roteador retém pacotes em fila quando outros dispositivos usam a rede, gerando picos de lag repentinos na partida.";
+    bloatDesc = "Pacotes grandes demoram bem mais. Veja o teste de ping com a internet ocupada em Ferramentas.";
   } else if (bloatDelta > 15) {
-    bloatGrade = "B (Bufferbloat Médio)";
+    bloatGrade = "B (Médio)";
     bloatColor = "text-amber-400";
-    bloatDesc = "Variação moderada de latência sob carga de rede.";
+    bloatDesc = "Pacotes grandes demoram um pouco mais.";
   } else if (bloatDelta > 5) {
     bloatGrade = "A (Muito Bom)";
     bloatColor = "text-emerald-300";
-    bloatDesc = "Buffer bem gerenciado com oscilação quase imperceptível.";
+    bloatDesc = "Diferença quase imperceptível.";
   }
 
   const computedPayload = optimalMtu ? Math.max(1280, optimalMtu - 28) : null;

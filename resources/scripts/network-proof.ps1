@@ -33,7 +33,12 @@ try {
       }
       [pscustomobject]@{ name = $_.Name; device = $_.InterfaceDescription; wired = $wired; gigabit = $gigabit; mbps = [math]::Round([double]$_.ReceiveLinkSpeed / 1000000) }
     })
-    $result = @{ ok = $true; adapters = $adapters }
+    # Só o texto da conexão atual. O Windows 11 24H2 pode negar sem a permissão de localização.
+    $wifi = $null
+    if (@($adapters | Where-Object { !$_.wired }).Count) {
+      $wifi = [string]((& "$env:SystemRoot\System32\netsh.exe" wlan show interfaces 2>$null) -match '^\s*(Band|Banda|Channel|Canal|Signal|Sinal)\s*:' -join "`n")
+    }
+    $result = @{ ok = $true; adapters = $adapters; wifi = $wifi }
   } else {
     $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
     $router = @()

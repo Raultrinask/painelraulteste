@@ -1,6 +1,7 @@
 import React from "react";
 import { Gauge, Network, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { NETWORK_KEYS } from "../../store/entitlementsStore.js";
+import RouterGuide from "./RouterGuide.jsx";
 import NetworkProof from "./NetworkProof.jsx";
 import { VipFeatureLock } from "../../components/VipFeatureLock.jsx";
 
@@ -21,6 +22,7 @@ export default function NetworkToolsTab({
   return (
     <div className="space-y-4">
       <NetworkProof />
+      <RouterGuide />
       <div className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-5 shadow-xl space-y-4">
         <div>
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -116,10 +118,10 @@ export default function NetworkToolsTab({
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Gauge size={16} className="text-[#38bdf8]" />
-                <span>Diagnóstico de MTU & Bufferbloat</span>
+                <span>Diagnóstico de MTU</span>
               </h3>
               <p className="text-xs text-[#A1A1B2] mt-0.5">
-                Varredura sem fragmentação e comparação de latência em repouso vs carga.
+                Procura o maior pacote sem fragmentação e compara o ping de pacotes pequenos e grandes.
               </p>
             </div>
             <button
@@ -129,7 +131,7 @@ export default function NetworkToolsTab({
               className="px-4 py-2 rounded-xl bg-[#141520] hover:bg-[#1a1c28] border border-[#25283c] text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-40"
             >
               <Gauge size={14} className={isTestingMtu ? "animate-spin text-[#38bdf8]" : "text-[#38bdf8]"} />
-              <span>{isTestingMtu ? "Testando MTU..." : "Calibrar MTU & Bufferbloat"}</span>
+              <span>{isTestingMtu ? "Testando MTU..." : "Calibrar MTU"}</span>
             </button>
           </div>
 
@@ -143,8 +145,8 @@ export default function NetworkToolsTab({
                 <p className="text-[11px] text-[#696979]">{mtuResult.mtu?.recommendation}</p>
               </div>
               <div className="p-3.5 rounded-xl bg-[#13141c] border border-[#1f212c] space-y-1">
-                <span className="text-xs text-[#A1A1B2] font-semibold">Bufferbloat</span>
-                <div className="text-lg font-black text-emerald-400 font-mono">
+                <span className="text-xs text-[#A1A1B2] font-semibold">Ping com pacote grande</span>
+                <div className={"text-lg font-black font-mono "+(mtuResult.bufferbloat?.bloatColor||"text-slate-200")}>
                   Nota {mtuResult.bufferbloat?.bloatGrade}
                 </div>
                 <p className="text-[11px] text-[#696979]">{mtuResult.bufferbloat?.bloatDesc}</p>

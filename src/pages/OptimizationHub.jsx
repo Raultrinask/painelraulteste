@@ -45,6 +45,8 @@ import { useSystemStore } from "../store/systemStore";
 import ProgressModal from "../components/ProgressModal.jsx";
 import { TWEAKS_CATALOG as FALLBACK_TWEAKS } from "../config/tweaksCatalog.js";
 import GpuPanel from "../features/optimization/GpuPanel.jsx";
+import PcAdvisor from "../features/optimization/PcAdvisor.jsx";
+import MouseRate from "../features/optimization/MouseRate.jsx";
 import PowerPlans from "../features/optimization/PowerPlans.jsx";
 
 // ========================================================
@@ -483,6 +485,8 @@ export default function OptimizationHub() {
             <div className="opt-filters">{filters.map(([id,label])=>
               <button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
           </div>
+          {activeCategory==="GAMES" && <PcAdvisor/>}
+          {activeCategory==="LATENCIA" && <MouseRate/>}
           {activeCategory==="GPU" && <GpuPanel/>}
           {activeCategory==="ENERGIA" && <PowerPlans plans={optimizations.plans} busy={busy}
             onChange={guid=>handleToggleTweak({id:"raul-plan",isHardware:true,guid})}/>}
