@@ -22,6 +22,7 @@ try {
     capture = (Read-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'HistoricalCaptureEnabled') -eq 1
     vcache = if ($vcache) { [string]$vcache.Status } else { $null }
     running = $running
+    laptop = (Get-CimInstance -ClassName Win32_ComputerSystem -Property PCSystemType -ErrorAction SilentlyContinue).PCSystemType -eq 2
     freeGb = [math]::Floor($drive.AvailableFreeSpace / 1GB)
   }
 } catch { $result = @{ ok = $false; error = $_.Exception.Message } }

@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][ValidateSet('inspect','apply','undo')][string]$Mode)
+﻿param([Parameter(Mandatory=$true)][ValidateSet('inspect','apply','undo','topology')][string]$Mode)
 $ErrorActionPreference = 'Stop'
 $rows = [Console]::In.ReadToEnd() | ConvertFrom-Json
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -30,6 +30,47 @@ public static class RamPolicy {
             return !String.Equals(name, active.ProcessName, StringComparison.OrdinalIgnoreCase);
         }
     }
+    [DllImport("kernel32.dll")] static extern bool GetSystemCpuSetInformation(IntPtr data, uint size, out uint needed, IntPtr process, uint flags);
+    [DllImport("kernel32.dll")] static extern bool GetProcessDefaultCpuSets(IntPtr h, uint[] ids, uint count, out uint needed);
+    [DllImport("kernel32.dll")] static extern bool SetProcessDefaultCpuSets(IntPtr h, uint[] ids, uint count);
+    public class Cpu { public uint id; public int group; public int core; public int eff; }
+    public static Cpu[] Topology() {
+        var list=new System.Collections.Generic.List<Cpu>();
+        uint size;
+        GetSystemCpuSetInformation(IntPtr.Zero,0,out size,IntPtr.Zero,0);
+        if (size==0) return list.ToArray();
+        IntPtr data=Marshal.AllocHGlobal((int)size);
+        try {
+            if (!GetSystemCpuSetInformation(data,size,out size,IntPtr.Zero,0)) return list.ToArray();
+            for (int at=0; at<size; at+=Marshal.ReadInt32(data,at)) {
+                if (Marshal.ReadInt32(data,at+4)!=0) continue;
+                list.Add(new Cpu {id=(uint)Marshal.ReadInt32(data,at+8),group=Marshal.ReadInt16(data,at+12),
+                    core=Marshal.ReadByte(data,at+15),eff=Marshal.ReadByte(data,at+18)});
+            }
+        } finally {Marshal.FreeHGlobal(data);}
+        return list.ToArray();
+    }
+    static uint[] Current(IntPtr h) {
+        uint n;
+        if (GetProcessDefaultCpuSets(h,null,0,out n)) return new uint[0];
+        var ids=new uint[n];
+        return GetProcessDefaultCpuSets(h,ids,n,out n) ? ids : null;
+    }
+    static bool Same(uint[] a,uint[] b) {
+        if (a==null || a.Length!=b.Length) return false;
+        Array.Sort(a);
+        var other=(uint[])b.Clone();
+        Array.Sort(other);
+        for (int i=0;i<a.Length;i++) if (a[i]!=other[i]) return false;
+        return true;
+    }
+    // Preferência de núcleos do Windows (CPU Sets). Quem já tem escolha própria fica como está.
+    static void Cores(IntPtr h,uint[] sets,bool undo) {
+        if (sets==null || sets.Length==0) return;
+        var now=Current(h);
+        if (undo) { if (Same(now,sets)) SetProcessDefaultCpuSets(h,null,0); }
+        else if (now!=null && now.Length==0) SetProcessDefaultCpuSets(h,sets,(uint)sets.Length);
+    }
     public class Result {
         public int pid;
         public string key;
@@ -39,6 +80,7 @@ public static class RamPolicy {
         public uint ctl;
         public uint eco;
         public bool eff;
+        public uint[] sets;
         public string state;
     }
     // Modo eficiência: processador em segundo plano (EcoQoS) e prioridade abaixo do normal.
@@ -56,8 +98,8 @@ public static class RamPolicy {
             SetThrottle(h,4,ref t,12);
         }
     }
-    public static Result Run(string mode,int pid,string name,string stamp,uint original,bool eff,uint cls,uint ctl,uint eco) {
-        Result result=new Result {pid=pid,key=name,started=stamp,original=original,eff=eff,cls=cls,ctl=ctl,eco=eco,state="skipped"};
+    public static Result Run(string mode,int pid,string name,string stamp,uint original,bool eff,uint cls,uint ctl,uint eco,uint[] sets) {
+        Result result=new Result {pid=pid,key=name,started=stamp,original=original,eff=eff,cls=cls,ctl=ctl,eco=eco,sets=sets,state="skipped"};
         IntPtr h=IntPtr.Zero, token=IntPtr.Zero;
         try {
             if (pid<=4 || pid==Process.GetCurrentProcess().Id) return result;
@@ -90,12 +132,14 @@ public static class RamPolicy {
                 return result;
             }
             if (original!=4 && original!=5) return result;
+            if (mode=="undo") Cores(h,sets,true);
             if (mode=="undo" && eff) Normalize(h,cls,ctl,eco);
             if (mode=="undo" && current!=3) {result.state="restored";return result;}
             if (mode=="apply" && current!=original) return result;
             uint target=mode=="undo" ? original : 3u;
             if (!SetProcessInformation(h,0,ref target,4)) return result;
             if (mode=="apply" && eff) Efficiency(h);
+            if (mode=="apply") Cores(h,sets,false);
             result.state=GetProcessInformation(h,0,out current,4) && current==target ? "changed" : "unknown";
         } catch { }
         finally {
@@ -106,8 +150,9 @@ public static class RamPolicy {
     }
 }
 '@
+if ($Mode -eq 'topology') { ConvertTo-Json -InputObject @([RamPolicy]::Topology()) -Compress; return }
 $results = foreach ($item in $rows) {
     [RamPolicy]::Run($Mode, [int]$item.pid, [string]$item.key, [string]$item.started, [uint32]$item.original,
-      [bool]$item.eff, [uint32]$item.cls, [uint32]$item.ctl, [uint32]$item.eco)
+      [bool]$item.eff, [uint32]$item.cls, [uint32]$item.ctl, [uint32]$item.eco, [uint32[]]@($item.sets | Where-Object { $null -ne $_ }))
 }
 ConvertTo-Json -InputObject @($results) -Compress

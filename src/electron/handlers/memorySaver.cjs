@@ -13,6 +13,7 @@ const catalog = new Map([
   ["slack","Slack"], ["ccxprocess","Adobe Creative Cloud"], ["onedrive","OneDrive"]
 ]);
 const {VOICE} = require("./voiceApps.cjs");
+const {backgroundSets} = require("./coreSets.cjs");
 const settings = new Map([
   ["startup","ms-settings:startupapps"], ["background","ms-settings:appsfeatures"],
   ["capture","ms-settings:gaming-gamedvr"], ["taskbar","ms-settings:taskbar"],
@@ -67,13 +68,16 @@ function nativeCall(script,mode,rows) {
 }
 
 function valid(row) {
+  if (row?.sets!=null && !(Array.isArray(row.sets) && row.sets.length<=1024 && row.sets.every(n=>Number.isInteger(n) && n>=0 && n<=0xffffffff))) return false;
   if (row?.eff && ![row.cls,row.ctl,row.eco].every(n=>Number.isInteger(n) && n>=0 && n<=0xffffffff)) return false;
   return catalog.has(row?.key) && Number.isSafeInteger(row.pid) && row.pid>0 &&
     typeof row.started==="string" && /^\d{15,20}$/.test(row.started) && [4,5].includes(row.original);
 }
 const same=(a,b)=>a.pid===b.pid && a.started===b.started && a.key===b.key;
 function createSaver({list,call,file}) {
-  let busy=false;
+  let busy=false,sets=null;
+  // Sem leitura dos núcleos, o restante do Modo Partida segue normalmente.
+  const background=async()=>sets ||= backgroundSets(await call("topology",[]).catch(()=>[]));
   function read() {
     if (!fs.existsSync(file)) return [];
     const rows=JSON.parse(fs.readFileSync(file,"utf8"));
@@ -99,7 +103,7 @@ function createSaver({list,call,file}) {
       candidates, managed:candidates.reduce((n,c)=>n+c.managed,0)};
   }
 
-  async function change(action,keys,origin="manual",snapshot=null,efficiency=false) {
+  async function change(action,keys,origin="manual",snapshot=null,efficiency=false,cores=false) {
     if (busy) throw Error("Uma operação de memória está em andamento.");
     if (!["apply","undo"].includes(action) || !Array.isArray(keys) || !keys.length ||
         !keys.every(k=>catalog.has(k))) throw Error("Selecione apenas os aplicativos disponíveis.");
@@ -119,8 +123,9 @@ function createSaver({list,call,file}) {
       }
       if (!requested.length) throw Error("Os processos selecionados já saíram. Atualize a lista.");
       const inspected=undo ? requested : await call("inspect",requested);
+      const away=auto && !undo && cores ? await background() : [];
       const pending=inspected.filter(r=>valid(r) && requested.some(p=>p.key===r.key && p.pid===r.pid))
-        .map(r=>auto && !undo ? {...r,origin:"boost",eff:efficiency && !VOICE.has(r.key)} : r);
+        .map(r=>auto && !undo ? {...r,origin:"boost",eff:efficiency && !VOICE.has(r.key),sets:VOICE.has(r.key)?[]:away} : r);
       if (!pending.length) return {ok:true, changed:0, skipped:requested.length};
       const keep=prior.filter(p=>!pending.some(r=>r.pid===p.pid));
       // Salva o valor original antes de qualquer alteração, inclusive se o painel fechar.

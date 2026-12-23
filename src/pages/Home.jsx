@@ -4,8 +4,9 @@ import batchTweaks from "../electron/handlers/batchTweaks.json";
 import { CONFIG } from "../config/links.js";
 import { TWEAKS_CATALOG } from "../config/tweaksCatalog.js";
 import TweakTriangle from "../features/dashboard/TweakTriangle.jsx";
-import { buildTasks, countableTweaks, firstName, headline, pendingBasics } from "../features/dashboard/dashboard.mjs";
+import { buildTasks, countableTweaks, firstName, headline, pendingBasics, undoneTweaks } from "../features/dashboard/dashboard.mjs";
 import { useLiveMetrics } from "../features/dashboard/useLiveMetrics.js";
+import { ignoredTweaks } from "../features/optimization/UpdateWatch.jsx";
 import { useBoost } from "../features/performance/GameBoost.jsx";
 import { openExternalUrl } from "../lib/openExternal.js";
 import { dropRead } from "../lib/panelReads.mjs";
@@ -20,6 +21,7 @@ const TASK_ROUTES = {
   disk: "/limpeza",
   temp: "/limpeza",
   tweaks: "/otimizacao",
+  undone: "/otimizacao",
   game: "/games",
 };
 
@@ -81,7 +83,7 @@ export default function Home() {
   const tasks = buildTasks({
     disk: drive.used, diskFree: drive.free, diskTotal: drive.total,
     memory: live.memory, offline: live.offline, tempMb: dash?.scanRes?.tempSizeMb,
-    pending, basics: basics.length, game: boost?.active?.join(", "),
+    pending, basics: basics.length, undone: undoneTweaks(tweaks, statuses, ignoredTweaks()).length, game: boost?.active?.join(", "),
   });
 
   async function run(id) {

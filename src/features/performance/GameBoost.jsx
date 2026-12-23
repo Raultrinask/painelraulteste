@@ -92,10 +92,12 @@ export default function GameBoost() {
           <button className="btn-ghost" onClick={()=>setEdit({...cfg,...data.profile.recommended})}>Usar o recomendado</button></div>
         {data.profile.notes.map(n=><p key={n}>{n}</p>)}
       </div>}
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {[["efficiency","Apps de fundo em modo eficiência","Usam menos processador. Voz e música ficam de fora."],
           ["pause","Pausar tarefas do Windows","Indexação e desfragmentação esperam a partida acabar."],
-          ["power","Energia de desempenho","Liga o plano RAUL OTIMIZAÇÃO só na partida. Na bateria, não liga."]].map(([key,title,detail])=>
+          ["power","Energia de desempenho","Liga o plano RAUL OTIMIZAÇÃO só na partida. Na bateria, não liga."],
+          ["cores","Núcleos livres para o jogo","Leva os apps de fundo para outros núcleos. Só age com 8 núcleos ou mais, ou Intel com núcleos E."],
+          ["wifi","Wi-Fi sem procurar redes","Evita picos de ping durante a partida, se o driver aceitar. No cabo, não faz nada."]].map(([key,title,detail])=>
           <label key={key} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 p-3 text-xs">
             <input type="checkbox" className="mt-0.5 accent-violet-500" checked={!!cfg[key]} onChange={()=>setEdit({...cfg,[key]:!cfg[key]})}/>
             <span><b className="block text-slate-100">{title}</b><span className="text-slate-400">{detail}</span></span>

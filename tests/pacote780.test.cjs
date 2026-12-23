@@ -73,7 +73,7 @@ test("falha ao restaurar mantém o diário para tentar de novo e não prende os 
 test("perfil antigo continua valendo e opções desconhecidas são recusadas",()=>{
   const apps=new Map([["chrome","Chrome"]]);
   const old={enabled:true,games:["cs2"],apps:["chrome"]};
-  assert.deepEqual(validate(old,apps),{...old,efficiency:false,pause:false,power:false,uploadLimit:0});
+  assert.deepEqual(validate(old,apps),{...old,efficiency:false,pause:false,power:false,cores:false,wifi:false,uploadLimit:0});
   assert.throws(()=>validate({...old,uploadLimit:3},apps));
   assert.throws(()=>validate({...old,pause:"sim"},apps));
 });
