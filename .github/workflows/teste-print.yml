@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        c: [base, lote, visual, sistema, tela, servicos, servicos-desligados, bloatware]
+        c: [base, lote, todos, painel]
     steps:
       - uses: actions/checkout@v4
       - shell: powershell

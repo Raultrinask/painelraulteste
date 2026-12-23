@@ -1,5 +1,5 @@
 param([string]$Cenario='base')
-$ErrorActionPreference='Continue'
+$ErrorActionPreference='Continue';$ProgressPreference='SilentlyContinue'
 New-Item saida -ItemType Directory -Force | Out-Null
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type @'
@@ -34,6 +34,7 @@ $grupos=@{
  sistema='disable_windows_ai disable_cross_device_sync disable_telemetry disable_telemetry_tasks disable_bing_websearch disable_wsearch disable_sysmain disable_start_recommendations powershell_telemetry_optout disable_wpbt disable_wu_p2p'
  tela='disable_mpo disable_fse dxgi_flip_model disable_gamebar disable_gamebar_recording system_profile_games system_profile_responsiveness optimize_keyboard_response disable_sticky_keys'
 }
+$grupos.todos=$grupos.lote+' '+$grupos.visual+' '+$grupos.sistema+' '+$grupos.tela; $grupos.painel=$grupos.todos
 $r='resources\scripts'
 foreach($t in ("$($grupos[$Cenario])" -split ' ' | ? {$_})){ $o=& powershell -NoProfile -ExecutionPolicy Bypass -File $r\optimize.ps1 -Tweak $t -Action apply -SnapshotDir "$pwd\snap" 2>&1; "$t -> $LASTEXITCODE $(if($LASTEXITCODE){$o})" }
 if($Cenario -like 'servicos*'){
@@ -49,19 +50,25 @@ Stop-Process -Name explorer,SnippingTool,StartMenuExperienceHost -Force -ErrorAc
 if(!(Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process explorer; Start-Sleep 5}
 reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f | Out-Null
 foreach($i in 1..8){$w=Get-Process WWAHost,StartMenuExperienceHost -ErrorAction SilentlyContinue | ? {$_.Name -eq 'WWAHost'}; if($w){$w|Stop-Process -Force}; Start-Sleep 1}
+if($Cenario -eq 'painel'){
+ Invoke-WebRequest (Invoke-RestMethod https://api.github.com/repos/Raultrinask/painelraulteste/releases/tags/v7.7.1).assets.Where({$_.name -like '*.exe'})[0].browser_download_url -OutFile $env:TEMP\p.exe -UseBasicParsing
+ Start-Process $env:TEMP\p.exe '/S' -Wait
+ $exe=Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter 'Raul*.exe' -ErrorAction SilentlyContinue | ? {$_.Name -notlike '*ninstall*'} | select -First 1
+ "painel: $($exe.FullName)"; if(!(Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue)){Start-Process $exe.FullName}; Start-Sleep 15; "processos do painel: $(@(Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue).Count)"; Foto 'painel'
+}
 $script:cliques=0
 $f=New-Object Windows.Forms.Form; $f.Text='alvo'; $f.StartPosition='Manual'; $f.SetBounds(100,60,820,600); $f.TopMost=$true
 $b=New-Object Windows.Forms.Button; $b.Dock='Fill'; $b.Text='ALVO'; $b.Add_MouseDown({$script:cliques++}); $f.Controls.Add($b); $f.Show(); $f.Activate()
 function Espera($ms){$w=[Diagnostics.Stopwatch]::StartNew(); while($w.ElapsedMilliseconds -lt $ms){[Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15}}
 function Clique($x,$y){[U]::SetCursorPos($x,$y)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Espera 60; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Espera 150}
 function Tecla($k){[U]::keybd_event($k,0,0,[UIntPtr]::Zero); Espera 40; [U]::keybd_event($k,0,2,[UIntPtr]::Zero)}
-Espera 1500; $a=$script:cliques; Clique 500 600; "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
+foreach($i in 1..5){Espera 1200; $a=$script:cliques; Clique 500 600; if($script:cliques -gt $a){break}; Tecla 0x1B; $f.Activate()} "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
 if($script:cliques -eq $a){Foto 'preparo'; "PREPARO FALHOU"; "FIM"; exit 0}
 [U]::Combo(); Espera 6000; "primeira: $([U]::At(500,360))"
 if([U]::At(500,360) -like '*Shell_SystemDialog*'){Clique 386 429; Espera 2500; "apos permitir: $([U]::At(500,360))"}
 Foto 'permitido'; Tecla 0x1B; Espera 1500
 $ruim=0
-foreach($n in 1..14){
+foreach($n in 1..20){
  $modo=@('recorte','esc','duplo')[$n%3]
  [U]::Combo(); if($modo -eq 'duplo'){Espera 250;[U]::Combo()}
  $w=[Diagnostics.Stopwatch]::StartNew(); while([U]::At(500,360) -notlike 'SnippingTool*' -and $w.ElapsedMilliseconds -lt 4000){Espera 60}
@@ -73,6 +80,6 @@ foreach($n in 1..14){
  "$n $modo abriu=$abriu ${t}ms clique=$ok sob=$sob"
  if(!$ok){Tecla 0x1B; Espera 800}
 }
-"RESULTADO $Cenario travas=$ruim de 14"
+"RESULTADO $Cenario travas=$ruim de 20"
 Foto 'fim'
 "FIM"
