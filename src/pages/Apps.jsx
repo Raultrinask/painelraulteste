@@ -123,7 +123,7 @@ export default function Apps() {
 
   // Carregamento de dados com suporte a force refresh
   const loadApps = useCallback(async (force = false) => {
-    setLoading(true);
+    setLoading(force || !peekPanelRead("apps:list")?.ok);
     try {
       if (window.api && typeof window.api.invoke === "function") {
         const res = await panelRead("apps:list", { force }, force);

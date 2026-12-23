@@ -1,4 +1,4 @@
-import { panelRead, dropRead } from "../lib/panelReads.mjs";
+import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import TabLoading from "../components/TabLoading.jsx";
 import VirtualList from "../components/VirtualList.jsx";
@@ -42,12 +42,11 @@ export default function Debloater() {
       return;
     }
     activeScan.current = true;
-    setScanning(true);
+    const known = force ? null : peekPanelRead("debloater:scan");
+    setScanning(!known);
     setError(null);
     setSelected(new Set());
-    try {
-      const resp = await panelRead("debloater:scan", undefined, force);
-      if (!isMountedRef.current) return;
+    const apply = (resp) => {
       if (resp?.ok === false) throw Error(resp.error || "Não foi possível listar os aplicativos.");
       const raw = Array.isArray(resp) ? resp : resp?.items || resp?.data || [];
       // Deduplica por nome (pacotes x64/x86/arm aparecem múltiplas vezes
@@ -61,6 +60,11 @@ export default function Debloater() {
         list.push({ ...app, id: app.id || name, _key: `${name}-${idx}` });
       });
       setApps(list);
+    };
+    try {
+      if (known) apply(known);
+      const resp = await panelRead("debloater:scan", undefined, force);
+      if (isMountedRef.current) apply(resp);
     } catch (e) {
       if (isMountedRef.current) setError(e?.message || "Erro ao escanear aplicativos");
     } finally {

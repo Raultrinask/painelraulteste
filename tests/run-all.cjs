@@ -2,6 +2,7 @@ const { spawnSync } = require("child_process");
 const path = require("path");
 
 const NODE_TEST_SUITES = [
+  "tests/abas772.test.cjs",
   "tests/system-changes.test.cjs",
   "tests/memory-policy.test.cjs",
   "tests/panel-sync-paths.test.cjs",

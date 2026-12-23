@@ -11,6 +11,7 @@ const ttl = new Map([
 ]);
 const slots = new Map();
 const lastKnown = new Map();
+let warmRun = 0;
 export function peekPanelRead(key) {
   return lastKnown.has(key) ? lastKnown.get(key) : null;
 }
@@ -21,6 +22,7 @@ export function dropRead(...keys) {
   }
 }
 export function clearPanelReads() {
+  warmRun += 1;
   slots.clear();
   lastKnown.clear();
 }
@@ -52,4 +54,26 @@ export function panelRead(key, arg, force=false) {
       throw err;
     });
   return slot.task;
+}
+
+// As consultas que mais demoram para abrir uma aba, na ordem em que valem a pena.
+const WARM = [
+  ["uninstaller:scan"], ["services:list"], ["drivers:scan"], ["system:bios-diagnostics", { force: false }],
+  ["apps:list", { force: false }], ["debloater:scan"], ["components:list"], ["software:scan"],
+];
+
+/**
+ * Adianta as leituras das abas logo depois da abertura, poucas por vez para não pesar em PC lento.
+ * A aba mostra o que já foi lido e confere de novo com o Windows por trás.
+ */
+export async function warmPanelReads(parallel = 2) {
+  const run = ++warmRun;
+  const pending = WARM.filter(([key]) => !slots.has(key));
+  const next = async () => {
+    while (pending.length && run === warmRun) {
+      const [key, arg] = pending.shift();
+      if (!slots.has(key)) await panelRead(key, arg).catch(() => {});
+    }
+  };
+  await Promise.all(Array.from({ length: parallel }, next));
 }

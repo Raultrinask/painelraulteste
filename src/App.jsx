@@ -14,7 +14,7 @@ import ToastHost from "./components/ToastHost.jsx";
 import { usePanelEconomy } from "./lib/economy.js";
 import { useStandbyAutoRunner } from "./lib/standbyAuto.js";
 import { createLazyPage, getRouteMeta, prefetchRoute, warmCoreRoutes } from "./lib/routeLoaders.js";
-import { clearPanelReads } from "./lib/panelReads.mjs";
+import { clearPanelReads, warmPanelReads } from "./lib/panelReads.mjs";
 import { useAuthStore } from "./store/authStore.js";
 import { useEntitlementsStore } from "./store/entitlementsStore.js";
 import { useUnlockStore } from "./store/unlockStore.js";
@@ -170,7 +170,10 @@ export default function App() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (bootReady && isAuthenticated && isOnboardingCompleted) warmCoreRoutes();
+    if (bootReady && isAuthenticated && isOnboardingCompleted) {
+      warmCoreRoutes();
+      void warmPanelReads();
+    }
   }, [bootReady, isAuthenticated, isOnboardingCompleted]);
 
   if (!bootReady) {

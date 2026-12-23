@@ -20,7 +20,7 @@ if ($Cenario -eq 'wmi-travado') {
 }
 try {
   foreach ($v in $Versoes -split ',') {
-    if ($Cenario -ne 'wmi-travado') { Rodar $v 'sequencia' $rotas 90; foreach ($r in $rotas) { Rodar $v 'direto' @($r) 90 } }
+    if ($Cenario -ne 'wmi-travado') { Rodar $v 'sequencia' $rotas 90; foreach ($r in $(if ($Cenario -eq 'pc-lento') { '/uninstaller','/servicos','/drivers','/otimizacao-bios','/software-updater' } else { $rotas })) { Rodar $v 'direto' @($r) 90 } }
     else { Rodar $v 'direto' @('/uninstaller') 240; Rodar $v 'sequencia' $rotas 75 }
   }
 } finally { $burn | Stop-Process -Force -ErrorAction SilentlyContinue; if ($h -ne [IntPtr]::Zero) { [void][N.P]::NtResumeProcess($h) } }

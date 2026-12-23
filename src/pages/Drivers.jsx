@@ -52,7 +52,7 @@ export default function Drivers() {
 
   const scan = useCallback(async (force=false) => {
     if (!window.api) { setScanning(false); return; }
-    setScanning(true);
+    setScanning(force || !peekPanelRead("drivers:scan"));
     setError(null);
     try {
       const resp = await panelRead("drivers:scan", undefined, force);

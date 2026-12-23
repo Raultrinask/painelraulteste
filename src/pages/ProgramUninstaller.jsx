@@ -1,4 +1,4 @@
-import { panelRead, dropRead } from "../lib/panelReads.mjs";
+import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import VirtualList from "../components/VirtualList.jsx";
 import TabLoading from "../components/TabLoading.jsx";
@@ -36,17 +36,18 @@ export default function ProgramUninstaller() {
 
   const scan = useCallback(async (force = false, quiet = false) => {
     if (!window.api?.invoke) return;
-    if (!quiet) setScanning(true);
+    const apply = (resp) => setApps(Array.isArray(resp) ? resp : resp?.items || resp?.data || []);
+    const known = force ? null : peekPanelRead("uninstaller:scan");
+    if (known) apply(known);
+    else if (!quiet) setScanning(true);
     setError(null);
+    // Os discos chegam por conta própria: a lista de programas nunca espera por eles.
+    panelRead("disk:list", force ? { force: true } : undefined, force)
+      .then((list) => { if (isMountedRef.current && Array.isArray(list)) setDisks(list); })
+      .catch(() => {});
     try {
-      const [resp, diskList] = await Promise.all([
-        panelRead("uninstaller:scan", force ? { force: true } : undefined, force),
-        panelRead("disk:list", force ? { force: true } : undefined, force).catch(() => []),
-      ]);
-      if (!isMountedRef.current) return;
-      setDisks(Array.isArray(diskList) ? diskList : []);
-      const list = Array.isArray(resp) ? resp : resp?.items || resp?.data || [];
-      setApps(list);
+      const resp = await panelRead("uninstaller:scan", force ? { force: true } : undefined, force);
+      if (isMountedRef.current) apply(resp);
     } catch (e) {
       if (isMountedRef.current) setError(e?.message || "Erro ao listar programas");
     } finally {

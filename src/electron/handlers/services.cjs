@@ -1,9 +1,5 @@
 const { runPowerShell } = require("./_runner.cjs");
-const { execFile } = require("child_process");
-const util = require("util");
-const { getPowerShellPath } = require("./_powershell.cjs");
 const { runPersistentPs } = require("./_psWorker.cjs");
-const execFileAsync = util.promisify(execFile);
 
 const VALID_STATES = new Set(["disabled", "manual", "automatic"]);
 
@@ -32,19 +28,7 @@ async function queryServicesRealtime() {
   const idsList = SERVICES.map((s) => `'${s.id}'`).join(",");
   const psCmd = `$ids = @(${idsList}); $items = foreach ($id in $ids) { $reg = Get-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$id" -ErrorAction SilentlyContinue; $svc = Get-Service -Name $id -ErrorAction SilentlyContinue; $startMode = if ($reg) { switch ($reg.Start) { 2 { 'Auto' } 3 { 'Manual' } 4 { 'Disabled' } default { 'Unknown' } } } else { 'NotInstalled' }; $state = if ($svc) { $svc.Status.ToString() } else { 'NotInstalled' }; [PSCustomObject]@{ Name = $id; StartMode = $startMode; State = $state } }; $items | ConvertTo-Json -Compress`;
 
-  let stdout = "";
-  try {
-    const res = await runPersistentPs(psCmd, 15000);
-    stdout = res.stdout;
-  } catch (_) {
-    const res = await execFileAsync(
-      getPowerShellPath(),
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psCmd],
-      { windowsHide: true, timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
-    );
-    stdout = res.stdout;
-  }
-
+  const { stdout } = await runPersistentPs(psCmd, 15000);
   const raw = String(stdout || "").trim();
   const rows = raw ? JSON.parse(raw) : [];
   const byId = new Map((Array.isArray(rows) ? rows : [rows]).map((item) => [String(item.Name).toLowerCase(), item]));

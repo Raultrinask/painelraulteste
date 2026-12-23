@@ -1,4 +1,4 @@
-import { panelRead } from "../lib/panelReads.mjs";
+import { panelRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -89,6 +89,8 @@ export default function BiosOptimization() {
   // Carrega diagnóstico real via IPC (com cache em memória para navegação instantânea)
   const loadDiagnostics = useCallback(async (force = false) => {
     if (isMountedRef.current) {
+      const known = force ? null : peekPanelRead("system:bios-diagnostics");
+      if (known) setData(known);
       setLoading(true);
       setError(null);
     }
@@ -285,7 +287,7 @@ export default function BiosOptimization() {
     window.print();
   };
 
-  if (!tabReady || (loading && !data)) {
+  if (!data && (!tabReady || loading)) {
     return (
       <TabLoading
         fullHeight
