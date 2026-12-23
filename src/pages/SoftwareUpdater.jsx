@@ -2,6 +2,7 @@ import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import TabLoading from "../components/TabLoading.jsx";
 import VirtualList from "../components/VirtualList.jsx";
+import { pendingUpdates as normalizeApps } from "../lib/softwareUpdates.mjs";
 
 function Icon({ name, size = 18, className = "" }) {
   const common = {
@@ -87,81 +88,6 @@ export default function SoftwareUpdater() {
   const [message, setMessage] = useState(null);
   const isMountedRef = useRef(true);
 
-  /*
-   * Normaliza e remove duplicados retornados pelo Winget.
-   *
-   * Alguns componentes/runtime podem aparecer mais de uma vez
-   * no resultado bruto. Como o restante da página usa app.id
-   * como identificador, manter IDs duplicados causaria problemas
-   * tanto no React quanto na seleção/atualização.
-   */
-  const normalizeApps = useCallback((list) => {
-    if (!Array.isArray(list)) {
-      return [];
-    }
-
-    const unique = new Map();
-
-    for (const rawApp of list) {
-      if (!rawApp || typeof rawApp !== "object") {
-        continue;
-      }
-
-      const id = String(rawApp.id ?? "").trim();
-
-      /*
-       * Sem ID não temos uma forma confiável de selecionar ou
-       * atualizar o aplicativo através do handler software:update.
-       */
-      if (!id) {
-        continue;
-      }
-
-      const app = {
-        ...rawApp,
-        id,
-        name: rawApp.name
-          ? String(rawApp.name)
-          : id,
-        currentVersion: rawApp.currentVersion
-          ? String(rawApp.currentVersion)
-          : "",
-        newVersion: rawApp.newVersion
-          ? String(rawApp.newVersion)
-          : "",
-        source: rawApp.source
-          ? String(rawApp.source)
-          : "",
-        type: rawApp.type
-          ? String(rawApp.type).toLowerCase()
-          : "",
-      };
-
-      /*
-       * Se o mesmo ID aparecer várias vezes, mantemos somente
-       * uma entrada.
-       *
-       * Se existir uma entrada com versão nova válida, damos
-       * preferência a ela.
-       */
-      const existing = unique.get(id);
-
-      if (!existing) {
-        unique.set(id, app);
-        continue;
-      }
-
-      const existingNewVersion = existing.newVersion?.trim();
-      const currentNewVersion = app.newVersion?.trim();
-
-      if (!existingNewVersion && currentNewVersion) {
-        unique.set(id, app);
-      }
-    }
-
-    return Array.from(unique.values());
-  }, []);
-
   const scan = useCallback(async (force=true) => {
     if (!window.api?.invoke) {
       setScanning(false);
@@ -206,7 +132,7 @@ export default function SoftwareUpdater() {
     } finally {
       if (isMountedRef.current) setScanning(false);
     }
-  }, [normalizeApps]);
+  }, []);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -263,6 +189,9 @@ export default function SoftwareUpdater() {
         ...prev,
         [appId]: "done",
       }));
+      dropRead("software:scan","apps:list","uninstaller:scan");
+      setApps((prev) => prev.filter((item) => item.id !== appId));
+      setSelected((prev) => new Set([...prev].filter((id) => id !== appId)));
 
       setMessage({
         type: "success",
