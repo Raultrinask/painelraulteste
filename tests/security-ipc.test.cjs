@@ -255,7 +255,7 @@ test("operações privilegiadas não usam scripts de rede temporários nem Winge
   assert.match(winget, /Get-AuthenticodeSignature/);
   assert.doesNotMatch(winget, /(?:Get-Command|&) winget\.exe/i);
   // Programas do perfil aparecem na lista, mas o comando deles nunca herda a elevação do painel.
-  assert.match(read("resources/scripts/scan-uninstaller.ps1"), /"HKCU:/);
+  assert.match(read("resources/scripts/scan-uninstaller.ps1"), /\[Microsoft\.Win32\.Registry\]::CurrentUser/);
   const uninstall = read("resources/scripts/uninstall-program.ps1");
   assert.match(uninstall, /if \(\$isAdmin -and \$fromProfile\) \{\s*\$exitCode = Invoke-WithoutElevation/);
   assert.match(uninstall, /-RunLevel Limited/);
