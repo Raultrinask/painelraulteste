@@ -1,4 +1,3 @@
-import FpsReview from "./FpsReview.jsx";
 import React, { useState, useEffect } from "react";
 import { Activity, Gamepad2, Cpu, Monitor, MemoryStick, HardDrive, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -77,6 +76,5 @@ export default function Diagnostics({memoryOnly=false}) {
         <p className="mt-2 text-slate-400">Maiores grupos desta sessão. Os totais podem incluir memória compartilhada.</p>
       </details>
     </div>}
-    {!memoryOnly && <FpsReview/>}
   </section>;
 }

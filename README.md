@@ -48,7 +48,7 @@ Prints reais do painel, na ordem do menu.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/abas/inicio.webp" alt="Início"><br><b>Início</b><br>CPU, memória, disco e ping ao vivo, o seu hardware e quantos ajustes já estão ativos.</td>
+<td width="50%"><img src="docs/abas/inicio.webp" alt="Início"><br><b>Início</b><br>Diz como o PC está, o que fazer primeiro e quais ajustes estão ligados: cada triângulo é um ajuste.</td>
 <td width="50%"><img src="docs/abas/fps-boost.webp" alt="FPS Boost"><br><b>FPS Boost</b><br>Todos os ajustes de jogo, latência e sistema, cada um com backup e botão para desfazer.</td>
 </tr>
 <tr>

@@ -189,16 +189,6 @@ html.reduce-motion *::after {
 }
 
 /* =========================================================
-   SIDEBAR
-   ========================================================= */
-
-.app-layout > .sidebar,
-.sidebar {
-  height: 100%;
-  min-height: 0;
-}
-
-/* =========================================================
    CONTEÚDO PRINCIPAL
    ========================================================= */
 
@@ -385,11 +375,6 @@ button {
 }
 
 @media (max-width: 1100px) {
-  .app-layout > .sidebar,
-  .sidebar {
-    height: 100%;
-  }
-
   .main-shell > .main-content {
     padding: 22px 24px 48px;
   }
@@ -439,7 +424,7 @@ button {
    ========================================================= */
 
 /*
-   Usado na Sidebar e em qualquer elemento
+   Usado em qualquer elemento
    que tenha a classe "no-scrollbar".
 */
 
@@ -654,67 +639,13 @@ button {
       text-steel-400;
   }
 }
-/* =====================================================
-   SIDEBAR — DESIGN ADAPTÁVEL E SCROLL DISCRETO v7.3
-   ===================================================== */
-
-.sidebar {
-  display: flex !important;
-  flex-direction: column !important;
-  height: 100% !important;
-  max-height: 100% !important;
-  min-height: 0 !important;
-  box-sizing: border-box !important;
-}
-
-.sidebar-header {
-  flex-shrink: 0 !important;
-  box-sizing: border-box !important;
-}
-
-.sidebar-scroll {
-  flex: 1 1 0% !important;
-  min-height: 0 !important;
-  max-height: 100% !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  scrollbar-width: thin !important;
-  scrollbar-color: rgba(122, 108, 235, 0.4) transparent !important;
-  box-sizing: border-box !important;
-}
-
-.sidebar-scroll::-webkit-scrollbar {
-  width: 4px !important;
-}
-
-.sidebar-scroll::-webkit-scrollbar-track {
-  background: transparent !important;
-}
-
-.sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(122, 108, 235, 0.3) !important;
-  border-radius: 4px !important;
-  transition: background 0.15s ease;
-}
-
-.sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(122, 108, 235, 0.6) !important;
-}
-
-.sidebar-footer {
-  flex-shrink: 0 !important;
-  box-sizing: border-box !important;
-}
-
-
 /* =========================================================
    SEGURANÇA DE LAYOUT / RESPONSIVIDADE
    ========================================================= */
 
 .page,
 .page > *,
-.card,
-.sidebar-scroll {
+.card {
   min-width: 0;
   box-sizing: border-box;
 }
@@ -749,13 +680,6 @@ canvas {
   box-sizing: border-box;
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.sidebar-scroll {
-  min-height: 0;
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: hidden;
 }
 
 @media (max-width: 800px) {
@@ -1633,11 +1557,9 @@ html.theme-light .main-content,
   color: var(--text-primary) !important;
 }
 
-/* 2. Barra Lateral (Sidebar) */
+/* 2. Painéis laterais das páginas */
 html.theme-light aside,
-html.theme-light .sidebar,
-[data-theme="light"] aside,
-[data-theme="light"] .sidebar {
+[data-theme="light"] aside {
   background: var(--sidebar-background) !important;
   border-color: var(--border-color) !important;
   box-shadow: 1px 0 3px 0 rgba(0, 0, 0, 0.03);
