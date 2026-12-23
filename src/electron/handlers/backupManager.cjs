@@ -1191,6 +1191,14 @@ function createBackupManagerForTests(overrides = {}) {
 }
 
 module.exports = {
+  createComponentDirectory() {
+    return prepareProtectedWindowsPath(["components", crypto.randomUUID()], 1, productionSecurityContext);
+  },
+  uninstallerDirectory(profile, id, create = false) {
+    const parts = ["uninstaller", profile];
+    if (id) parts.push(id);
+    return prepareProtectedWindowsPath(parts, create ? parts.length - 1 : parts.length, productionSecurityContext);
+  },
   registrySnapshotRoot() {
     return prepareProtectedWindowsPath(["registry-snapshots"], 1, productionSecurityContext);
   },

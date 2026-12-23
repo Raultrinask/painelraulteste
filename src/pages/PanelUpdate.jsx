@@ -34,6 +34,7 @@ export default function PanelUpdate() {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
   const [progress, setProgress] = useState({ received: 0, total: 0, downloading: false });
+  const [manualOnly, setManualOnly] = useState(true);
   const [downloaded, setDownloaded] = useState(false);
   const [installing, setInstalling] = useState(false);
 
@@ -50,6 +51,7 @@ export default function PanelUpdate() {
       const res = await window.api.invoke("panel-update:check");
       if (res?.ok) {
         setInfo(res);
+        setManualOnly(res.manualOnly !== false);
         setDownloaded(Boolean(res.downloaded));
         setProgress({ received: res.received || 0, total: res.total || 0, downloading: Boolean(res.downloading) });
       } else {
@@ -184,7 +186,11 @@ export default function PanelUpdate() {
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              {downloaded ? (
+              {manualOnly ? (
+              <button type="button" onClick={() => openExternalUrl(CONFIG?.RELEASES_URL)} className={primaryBtn}>
+                <ExternalLink size={14} /> Ver versão oficial
+              </button>
+            ) : downloaded ? (
                 <button type="button" onClick={install} disabled={installing} className={primaryBtn}>
                   <Rocket size={14} />
                   {installing ? "Abrindo instalador..." : "Instalar e reiniciar"}
@@ -203,13 +209,13 @@ export default function PanelUpdate() {
               {latest?.installer?.verified && (
                 <span className="text-[10.5px] text-[var(--text-muted)] flex items-center gap-1.5">
                   <ShieldCheck size={12} />
-                  Integridade conferida por SHA-256
+                  {downloaded ? "Integridade conferida por SHA-256" : "SHA-256 publicado"}
                 </span>
               )}
             </div>
-            {downloaded && (
+            {(manualOnly || downloaded) && (
               <p className="text-[10.5px] text-[var(--text-muted)] leading-relaxed">
-                O painel confere novamente o SHA-256 antes de abrir o instalador. O painel ainda não tem assinatura digital: se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e depois em "Executar assim mesmo".
+                A instalação automática exige assinaturas válidas do mesmo editor e certificado. Se a assinatura não for confirmada, consulte a página oficial e respeite os avisos do Windows.
               </p>
             )}
           </div>

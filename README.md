@@ -110,7 +110,7 @@ Prints reais do painel, na ordem do menu.
 ## 📥 Instalação
 
 1. Abra a [última versão](https://github.com/Raultrinask/painelraulteste/releases/latest) e baixe o `Painel-Otimizador-Setup-<versão>.exe`.
-2. Baixe só por esta página e, se quiser conferir o arquivo, compare o SHA-256 dele com o que o GitHub mostra ao lado do instalador. O painel ainda não tem assinatura digital, então o Windows pode mostrar o aviso do SmartScreen: clique em **Mais informações** e depois em **Executar assim mesmo**.
+2. Confira o SHA-256 e a assinatura digital. Sem assinatura válida do painel e do instalador pelo mesmo certificado, a instalação automática fica bloqueada. Respeite os avisos de segurança do Windows.
 3. Abra o **Raul Otimização** como **Administrador** para liberar os ajustes de serviços, registro, energia e rede.
 
 Requisitos: Windows 10 ou 11, 64 bits.
@@ -119,7 +119,7 @@ Requisitos: Windows 10 ou 11, 64 bits.
 
 ## 🔄 Atualização
 
-Clique no ícone de **nuvem** no topo do painel. A aba **Atualização do painel** compara a sua versão com a última publicada aqui, exige um SHA-256 válido publicado pelo GitHub, baixa o instalador, confere a integridade no download e novamente antes de abrir a instalação. Suas configurações e backups continuam.
+Clique no ícone de **nuvem** para consultar a última versão. Se o painel estiver sem assinatura válida, use o link para a página oficial. A instalação automática exige SHA-256 publicado pelo GitHub e assinaturas válidas com o mesmo certificado no painel e no instalador.
 
 <br>
 
