@@ -5,14 +5,17 @@ $ProgressPreference = 'SilentlyContinue'
 
 function Measure-Host($address) {
   $ping = [Net.NetworkInformation.Ping]::new()
+  $answered = $false
   try {
     for ($i = 0; $i -lt 50; $i++) {
       $time = $null
       try {
         $reply = $ping.Send($address, 1000)
-        if ($reply.Status -eq 'Success') { $time = [int]$reply.RoundtripTime }
+        if ($reply.Status -eq 'Success') { $time = [int]$reply.RoundtripTime; $answered = $true }
       } catch { }
       $time
+      # Roteador ou rede que bloqueia ping: não espera as 50 tentativas.
+      if (!$answered -and $i -ge 4) { break }
       Start-Sleep -Milliseconds 100
     }
   } finally { $ping.Dispose() }

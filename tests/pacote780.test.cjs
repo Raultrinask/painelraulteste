@@ -175,6 +175,8 @@ test("Windows: modo eficiência é aplicado e desfeito em um processo real",wind
   const child=spawn("ping.exe",["-n","120","127.0.0.1"],{stdio:"ignore",windowsHide:true});
   t.after(()=>child.kill());
   await wait(1000);
+  // O executor do GitHub roda abaixo do normal e o processo filho herda isso.
+  require("node:os").setPriority(child.pid,0);
   const priority=()=>ps("(Get-Process -Id "+child.pid+").PriorityClass");
   const name=script("memory-priority.ps1");
   const [row]=await nativeCall(name,"inspect",[{key:"ping",pid:child.pid}]);
@@ -240,6 +242,7 @@ test("Windows: leituras de monitor e rede respondem no formato esperado",windows
   assert.ok(link.adapters.every(a=>typeof a.wired==="boolean" && typeof a.gigabit==="boolean"));
   const ping=file("network-proof.ps1","-Mode","ping");
   assert.equal(ping.ok,true,ping.error);
-  assert.equal(ping.internet.length,50);
+  // Sem nenhuma resposta (ping bloqueado na rede), para depois de 5 tentativas.
+  assert.equal(ping.internet.length,ping.internet.some(Number.isFinite)?50:5);
   console.log("monitor:",JSON.stringify(display.displays),"rede:",JSON.stringify(link.adapters),"respostas:",ping.internet.filter(Number.isFinite).length);
 });

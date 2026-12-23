@@ -18,7 +18,7 @@ function run(mode) {
   const {getScriptPath}=require("./_runner.cjs");
   return new Promise((resolve,reject)=>{
     execFile(getPowerShellPath(),["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",getScriptPath("network-proof.ps1"),"-Mode",mode],
-      {windowsHide:true,timeout:60000,encoding:"utf8"},(_error,stdout)=>{
+      {windowsHide:true,timeout:120000,encoding:"utf8"},(_error,stdout)=>{
         try {
           const result=JSON.parse(stdout.trim().split(/\r?\n/).pop());
           if (!result.ok) throw Error(result.error);
