@@ -64,7 +64,7 @@ export default function GpuPanel() {
       <div className={card}>
         <h3 className="text-sm font-semibold text-white">Agendamento de GPU por hardware</h3>
         <p className="mt-2 text-xs text-violet-300">Preferência HAGS · {info?.hags === 2 ? "Ativada" : info?.hags === 1 ? "Desativada" : info ? "Padrão do Windows" : "Sem leitura"}</p>
-        <p className="my-2 text-xs leading-5 text-slate-400">Se disponível, compare a fluidez no mesmo jogo antes e depois de reiniciar o PC. O resultado depende do driver.</p>
+        <p className="my-2 text-xs leading-5 text-slate-400">Se disponível, teste no seu jogo em Benchmark FPS, em Prova real de um ajuste. O resultado depende do jogo e do driver.</p>
         <button className={link} disabled={busy} onClick={() => open("defaults")}>Abrir ajustes gráficos padrão <ArrowUpRight size={13}/></button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+const os=require("node:os");
 const {execFile}=require("node:child_process");
 const {getPowerShellPath}=require("./_powershell.cjs");
 
@@ -44,12 +45,20 @@ function wifiInfo(text) {
     :signal>0 && signal<60?"O sinal está em "+signal+"%. Aproxime o PC do roteador ou use cabo para jogar.":null;
   return {ghz,signal:signal||null,warning};
 }
+// Entregar cada pacote na hora custa processador. Compensa no cabo, até 1 Gb/s e com núcleos sobrando.
+function moderationAdvice(adapters,threads) {
+  const wired=adapters.find(a=>a.wired);
+  if (!wired) return adapters.length?{recommended:false,text:"No Wi-Fi quase não muda. Prefira resolver o sinal primeiro."}:null;
+  if (threads<=8) return {recommended:false,text:"Seu processador tem "+threads+" threads. Mantenha a moderação ligada para não tirar FPS."};
+  if (wired.mbps>1000) return {recommended:false,text:"Sua rede passa de 1 Gb/s. Mantenha a moderação ligada, porque seriam interrupções demais."};
+  return {recommended:true,text:"Recomendado testar: cabo de até 1 Gb/s e processador com "+threads+" threads."};
+}
 function registerNetworkProof(ipcMain) {
   let busy=null;
   ipcMain.handle("network:link-check",async()=>{
     try {
       const {adapters,wifi}=await run("link");
-      return {ok:true,wifi:adapters.some(a=>!a.wired)?wifiInfo(wifi):null,adapters:adapters.map(a=>({...a,warning:linkWarning(a)}))};
+      return {ok:true,moderation:moderationAdvice(adapters,os.cpus().length),wifi:adapters.some(a=>!a.wired)?wifiInfo(wifi):null,adapters:adapters.map(a=>({...a,warning:linkWarning(a)}))};
     } catch(e) { return {ok:false,error:e.message}; }
   });
   ipcMain.handle("network:quality",async()=>{
@@ -64,4 +73,4 @@ function registerNetworkProof(ipcMain) {
     finally { busy=null; }
   });
 }
-module.exports={registerNetworkProof,summarize,linkWarning,wifiInfo};
+module.exports={registerNetworkProof,summarize,linkWarning,wifiInfo,moderationAdvice};

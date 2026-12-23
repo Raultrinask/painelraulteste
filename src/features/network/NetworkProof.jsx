@@ -20,13 +20,7 @@ async function invoke(channel, args) {
   return res;
 }
 
-function LinkCheck() {
-  const [state, setState] = useState(null);
-  useEffect(() => {
-    let live = true;
-    invoke("network:link-check").then(r => live && setState(r)).catch(e => live && setState({ error: e.message }));
-    return () => { live = false; };
-  }, []);
+function LinkCheck({ state }) {
   return <section className={card}>
     <h3 className="flex items-center gap-2 text-sm font-bold text-white"><Cable size={17} className="text-violet-300" />Velocidade do cabo e do Wi-Fi</h3>
     {!state && <p className="mt-2">Consultando a placa de rede…</p>}
@@ -54,12 +48,13 @@ export default function NetworkProof() {
   const [step, setStep] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [link, setLink] = useState(null);
   const live = useRef(true);
   const read = async () => {
     const res = await window.api.invoke("opt:status").catch(() => null);
     if (live.current && res?.ok) setStatuses(Object.fromEntries(res.checks.map(c => [c.id, c.status])));
   };
-  useEffect(() => { live.current = true; read(); return () => { live.current = false; }; }, []);
+  useEffect(() => { live.current = true; read(); invoke("network:link-check").then(r => live.current && setLink(r)).catch(e => live.current && setLink({ error: e.message })); return () => { live.current = false; }; }, []);
 
   // A placa pode reiniciar após o ajuste. Tenta de novo antes de concluir que piorou.
   async function measureAfter() {
@@ -107,12 +102,12 @@ export default function NetworkProof() {
     finally { setStep(""); read(); }
   }
   return <div className="space-y-4">
-    <LinkCheck />
+    <LinkCheck state={link} />
     <section className={card}>
       <h3 className="flex items-center gap-2 text-sm font-bold text-white"><ShieldCheck size={17} className="text-violet-300" />Ajuste de rede com prova</h3>
       <p className="mt-2 leading-5 text-slate-400">O painel mede o ping, aplica um ajuste, mede de novo e desfaz sozinho se piorar. Pare downloads durante o teste. Leva cerca de 40 segundos.</p>
       <div className="mt-3 space-y-2">{tweaks.map(([id, label]) => <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-black/20 p-3">
-        <span className="text-slate-200">{label}</span>
+        <span className="text-slate-200">{label}{id === "disable_nic_interrupt_moderation" && link?.moderation && <span className={"mt-1 block " + (link.moderation.recommended ? "text-emerald-300" : "text-slate-400")}>{link.moderation.text}</span>}</span>
         {statuses[id] === "applied" ? <span className="text-emerald-300">Já está ligado</span>
           : <button className="btn-ghost" disabled={!!step} onClick={() => choose(id)}>Testar</button>}
       </div>)}</div>

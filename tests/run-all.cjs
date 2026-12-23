@@ -12,6 +12,7 @@ const NODE_TEST_SUITES = [
   "tests/game-boost.test.cjs",
   "tests/pacote780.test.cjs",
   "tests/pacote7100.test.cjs",
+  "tests/pacote7110.test.cjs",
   "tests/fps-regression.test.cjs",
   "tests/benchmark750.test.cjs",
   "tests/recovery750.test.cjs",

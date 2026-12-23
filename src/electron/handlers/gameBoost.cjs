@@ -16,14 +16,14 @@ function validate(input,apps) {
       (input.enabled && (!input.games.length || !input.apps.length))) {
     throw Error("Selecione pelo menos um jogo e um aplicativo compatível.");
   }
-  const {efficiency=false,pause=false,power=false,uploadLimit=0}=input;
-  if (typeof efficiency!=="boolean" || typeof pause!=="boolean" || typeof power!=="boolean" || !LIMITS.includes(uploadLimit)) throw Error("Opção do Modo Partida inválida.");
-  return {enabled:input.enabled, games:unique(input.games), apps:unique(input.apps), efficiency, pause, power, uploadLimit};
+  const {efficiency=false,pause=false,power=false,cores=false,wifi=false,uploadLimit=0}=input;
+  if (typeof efficiency!=="boolean" || typeof pause!=="boolean" || [power,cores,wifi].some(v=>typeof v!=="boolean") || !LIMITS.includes(uploadLimit)) throw Error("Opção do Modo Partida inválida.");
+  return {enabled:input.enabled, games:unique(input.games), apps:unique(input.apps), efficiency, pause, power, cores, wifi, uploadLimit};
 }
 
 const noSession={start:async()=>{},restore:async()=>{},pending:()=>false,notes:()=>[]};
 function createBoost({file,list,get,apps,free=os.freemem,session=noSession,profile=()=>pcProfile({threads:os.cpus().length,total:os.totalmem(),cpu:os.cpus()[0]?.model})}) {
-  let config={enabled:false,games:[],apps:[],efficiency:false,pause:false,power:false,uploadLimit:0}, error="";
+  let config={enabled:false,games:[],apps:[],efficiency:false,pause:false,power:false,cores:false,wifi:false,uploadLimit:0}, error="";
   let sessionError="";
   try {
     if (fs.existsSync(file)) config=validate(JSON.parse(fs.readFileSync(file,"utf8")),apps);
@@ -91,7 +91,7 @@ function createBoost({file,list,get,apps,free=os.freemem,session=noSession,profi
         const selected=groups.filter(g=>config.apps.includes(g.key));
         const fresh=selected.filter(g=>g.pids.some(pid=>!seen.has(pid)));
         if (fresh.length) {
-          const res=await get().change("apply",fresh.map(g=>g.key),"boost",groups,config.efficiency);
+          const res=await get().change("apply",fresh.map(g=>g.key),"boost",groups,config.efficiency,config.cores && !profile().dualCcd);
           changed+=res.changed;
         }
         seen.clear();
@@ -129,13 +129,15 @@ function register(ipcMain,get,list,apps) {
     const {getScriptPath,checkIsAdmin}=require("./_runner.cjs");
     const {createPowerSession,combine}=require("./powerSession.cjs");
     const {processorProfile}=require("./processorProfile.cjs");
+    const {createWifiSession,wifiCall,wifiHold}=require("./wifiSession.cjs");
     const {app,powerMonitor}=require("electron");
     if (!controller) controller=createBoost({get,list,apps,
       session:combine([
         createMatchSession({file:path.join(app.getPath("userData"),"match-session.json"),
           isAdmin:checkIsAdmin,call:(mode,data)=>nativeCall(getScriptPath("match-session.ps1"),mode,data)}),
         createPowerSession({file:path.join(app.getPath("userData"),"power-session.json"),manager:require("./powerManager.cjs"),
-          onBattery:()=>powerMonitor.isOnBatteryPower(),dualCcd:()=>processorProfile(os.cpus()[0]?.model).isDualCCD})]),
+          onBattery:()=>powerMonitor.isOnBatteryPower(),dualCcd:()=>processorProfile(os.cpus()[0]?.model).isDualCCD}),
+        createWifiSession({file:path.join(app.getPath("userData"),"wifi-session.json"),call:wifiCall,hold:wifiHold})]),
       file:path.join(require("electron").app.getPath("userData"),"game-boost.json")});
     return controller;
   };

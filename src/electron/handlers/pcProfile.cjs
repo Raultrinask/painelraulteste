@@ -13,7 +13,7 @@ function pcProfile({threads=0,total=0,cpu=""}={}) {
   if (lowRam) notes.push(ram+" GB de RAM: feche o que não usa antes de jogar.");
   else if (ram>=16) notes.push(ram+" GB de RAM: o cache da memória fica intacto e só é limpo se faltar espaço.");
   if (isDualCCD) notes.push("Ryzen X3D de dois blocos: deixe o plano de energia no Equilibrado para o jogo usar o bloco certo.");
-  return {ram,threads,lowRam,weakCpu,notes,
-    recommended:{efficiency:true,pause:true,power:!isDualCCD,uploadLimit:weakCpu || lowRam ? 1 : 2}};
+  return {dualCcd:isDualCCD,ram,threads,lowRam,weakCpu,notes,
+    recommended:{efficiency:true,pause:true,power:!isDualCCD,cores:threads>=12 && !isDualCCD,wifi:true,uploadLimit:weakCpu || lowRam ? 1 : 2}};
 }
 module.exports={pcProfile};

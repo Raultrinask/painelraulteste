@@ -58,6 +58,14 @@ export function pendingBasics(tweaks, statuses, batch) {
   }).map(t => t.id);
 }
 
+/** Ajustes que o painel ligou e que aparecem desligados agora: atualização, driver ou outro programa voltou atrás. */
+export function undoneTweaks(tweaks, statuses, ignored = []) {
+  return tweaks.filter(t => {
+    const check = statuses[t.id];
+    return check?.status === "not-applied" && check.backup === "valid" && !check.manualGameBar && !ignored.includes(t.id);
+  });
+}
+
 export function firstName(user) {
   if (!user || user.provider === "guest" || !user.name || user.name === "Usuário Raul") return "";
   return String(user.name).trim().split(/\s+/)[0].slice(0, 20);
@@ -82,7 +90,7 @@ const plural = (n, one, many) => (n === 1 ? one : many);
 const gb = value => Number(value).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 
 /** Até três tarefas, da mais urgente para a menos urgente. */
-export function buildTasks({ disk, diskFree, diskTotal, memory, offline, tempMb, pending = 0, basics = 0, game = "" }) {
+export function buildTasks({ disk, diskFree, diskTotal, memory, offline, tempMb, pending = 0, basics = 0, undone = 0, game = "" }) {
   const tasks = [];
   if (offline) tasks.push({ id: "network", title: "Confira a sua internet", detail: "O painel não conseguiu medir o ping.", action: "Ver rede" });
   if (disk != null && usageLevel(disk) === "full") tasks.push({
@@ -91,6 +99,10 @@ export function buildTasks({ disk, diskFree, diskTotal, memory, offline, tempMb,
   });
   if (memory != null && usageLevel(memory) === "full") tasks.push({
     id: "memory", title: "Libere memória RAM", detail: "Esvazia a memória em espera sem fechar nenhum programa.", action: "Liberar",
+  });
+  if (undone > 0) tasks.push({
+    id: "undone", title: plural(undone, "1 ajuste voltou atrás", `${undone} ajustes voltaram atrás`),
+    detail: "Costuma ser atualização do Windows ou de driver. Você decide se liga de novo.", action: "Rever",
   });
   if (basics > 0) tasks.push({
     id: "basics", title: plural(basics, "Ligue 1 ajuste básico", `Ligue ${basics} ajustes básicos`),

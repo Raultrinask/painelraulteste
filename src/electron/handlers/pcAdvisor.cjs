@@ -1,5 +1,6 @@
 const os=require("node:os");
 const {processorProfile}=require("./processorProfile.cjs");
+const {advancedGuides}=require("./advancedGuides.cjs");
 
 // Cada dica: level "ok" (nada a fazer), "warn" (vale mexer) ou "info" (opcional).
 const tip=(id,level,title,text,steps=[])=>({id,level,title,text,steps});
@@ -111,7 +112,8 @@ function registerAdvisor(ipcMain) {
   ipcMain.handle("advisor:pc",async()=>{
     try {
       const [facts,video]=await Promise.all([script("gaming-facts.ps1",[],30000),require("./fortnite.cjs").video()]);
-      return {ok:true,tips:advise({cpu:os.cpus()[0]?.model,video,facts})};
+      return {ok:true,tips:advise({cpu:os.cpus()[0]?.model,video,facts}),
+        guides:advancedGuides({cpu:os.cpus()[0]?.model,gpu:video?.name,brand:vendor(video?.name),laptop:facts.laptop})};
     } catch(e) { return {ok:false,error:e.message}; }
   });
   ipcMain.handle("advisor:mouse",async()=>{
