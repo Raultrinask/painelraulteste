@@ -1,3 +1,4 @@
+param([string]$Cenario='base')
 $ErrorActionPreference='Continue'
 New-Item saida -ItemType Directory -Force | Out-Null
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -24,12 +25,51 @@ public static class U{
 }
 '@
 function Foto($n){try{$b=[Windows.Forms.SystemInformation]::VirtualScreen;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;$g=[Drawing.Graphics]::FromImage($i);$g.CopyFromScreen($b.X,$b.Y,0,0,$i.Size);$s=New-Object Drawing.Bitmap $i,768,576;$m=New-Object IO.MemoryStream;$s.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg);"IMG $n "+[Convert]::ToBase64String($m.ToArray());$g.Dispose()}catch{"foto $n falhou: $_"}}
-"INICIO"
+"INICIO $Cenario"
 Get-Process WWAHost,SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 2
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-"centro: $([U]::At(500,400))"; Foto '0'
-[U]::Combo(); Start-Sleep 6; "atalho: $([U]::At(500,400))"; Foto '1'
-Start-Process 'ms-screenclip:'; Start-Sleep 7; "uri: $([U]::At(500,400))"; Foto '2'
-Get-AppxPackage *ScreenSketch* | Get-AppxPackageManifest | % { $_.Package.Applications.Application | % { $_.Id; $_.Extensions.InnerXml } }
+$grupos=@{
+ lote='disable_advertising_id disable_suggested_content disable_lockscreen_ads disable_transparency disable_animations disable_start_recommendations'
+ visual='disable_transparency disable_animations visualfx_performance classic_context_menu enable_taskbar_end_task'
+ sistema='disable_windows_ai disable_cross_device_sync disable_telemetry disable_telemetry_tasks disable_bing_websearch disable_wsearch disable_sysmain disable_start_recommendations powershell_telemetry_optout disable_wpbt disable_wu_p2p'
+ tela='disable_mpo disable_fse dxgi_flip_model disable_gamebar disable_gamebar_recording system_profile_games system_profile_responsiveness optimize_keyboard_response disable_sticky_keys'
+}
+$r='resources\scripts'
+foreach($t in ("$($grupos[$Cenario])" -split ' ' | ? {$_})){ $o=& powershell -NoProfile -ExecutionPolicy Bypass -File $r\optimize.ps1 -Tweak $t -Action apply -SnapshotDir "$pwd\snap" 2>&1; "$t -> $LASTEXITCODE $(if($LASTEXITCODE){$o})" }
+if($Cenario -like 'servicos*'){
+ $src=Get-Content src\electron\handlers\services.cjs -Raw -Encoding UTF8
+ foreach($m in [regex]::Matches($src,'\{ id: "(\w+)".*?recommendation: "(\w+)"')){ $st=if($Cenario -eq 'servicos'){$m.Groups[2].Value}else{'disabled'}; $null=& powershell -NoProfile -ExecutionPolicy Bypass -File $r\services.ps1 -ServiceId $m.Groups[1].Value -State $st 2>&1; "$($m.Groups[1].Value) $st -> $LASTEXITCODE" }
+}
+if($Cenario -eq 'bloatware'){
+ $env:RAUL_DEBLOATER_IDS='["Microsoft.ZuneVideo","Microsoft.ZuneMusic","Microsoft.BingNews","Microsoft.BingWeather","Microsoft.WindowsFeedbackHub","Microsoft.GetHelp","Microsoft.YourPhone","Microsoft.MicrosoftSolitaireCollection","Microsoft.People","Microsoft.WindowsMaps","Microsoft.XboxGameOverlay","Microsoft.XboxGamingOverlay"]'
+ & powershell -NoProfile -ExecutionPolicy Bypass -File $r\uninstall-debloater.ps1
+}
+if($Cenario -ne 'base'){ Stop-Process -Name dwm -Force -ErrorAction SilentlyContinue; Start-Sleep 3 }
+Stop-Process -Name explorer,SnippingTool,StartMenuExperienceHost -Force -ErrorAction SilentlyContinue; Start-Sleep 8
+if(!(Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process explorer; Start-Sleep 5}
+$script:cliques=0
+$f=New-Object Windows.Forms.Form; $f.Text='alvo'; $f.StartPosition='Manual'; $f.SetBounds(100,60,820,600); $f.TopMost=$false
+$b=New-Object Windows.Forms.Button; $b.Dock='Fill'; $b.Text='ALVO'; $b.Add_MouseDown({$script:cliques++}); $f.Controls.Add($b); $f.Show(); $f.Activate()
+function Espera($ms){$w=[Diagnostics.Stopwatch]::StartNew(); while($w.ElapsedMilliseconds -lt $ms){[Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15}}
+function Clique($x,$y){[U]::SetCursorPos($x,$y)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Espera 60; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Espera 150}
+function Tecla($k){[U]::keybd_event($k,0,0,[UIntPtr]::Zero); Espera 40; [U]::keybd_event($k,0,2,[UIntPtr]::Zero)}
+Espera 1500; $a=$script:cliques; Clique 500 600; "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
+[U]::Combo(); Espera 7000; "primeira: $([U]::At(500,360))"
+if([U]::At(500,360) -like '*Shell_SystemDialog*'){Clique 386 429; Espera 2500; "apos permitir: $([U]::At(500,360))"}
+Foto 'permitido'; Tecla 0x1B; Espera 1500
+$ruim=0
+foreach($n in 1..14){
+ $modo=@('recorte','esc','duplo')[$n%3]
+ [U]::Combo(); if($modo -eq 'duplo'){Espera 250;[U]::Combo()}
+ $w=[Diagnostics.Stopwatch]::StartNew(); while([U]::At(500,360) -notlike 'SnippingTool*' -and $w.ElapsedMilliseconds -lt 6000){Espera 60}
+ $abriu=[U]::At(500,360) -like 'SnippingTool*'; $t=$w.ElapsedMilliseconds; Espera 900
+ if($n -eq 2){Foto 'aberta'}
+ if($modo -eq 'esc'){Tecla 0x1B}else{
+  [U]::SetCursorPos(250,250)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); foreach($d in 1..8){[U]::SetCursorPos(250+$d*30,250+$d*20)|Out-Null; Espera 25}; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
+ Espera 2500; $sob=[U]::At(500,600); $a=$script:cliques; Clique 500 600; $ok=$script:cliques -gt $a; if(!$ok){$ruim++; if($ruim -le 2){Foto "presa$n"}}
+ "$n $modo abriu=$abriu ${t}ms clique=$ok sob=$sob"
+ if(!$ok){Tecla 0x1B; Espera 800}
+}
+"RESULTADO $Cenario travas=$ruim de 14"
+Foto 'fim'
 "FIM"
