@@ -175,13 +175,15 @@ test("Windows: modo eficiência é aplicado e desfeito em um processo real",wind
   const child=spawn("ping.exe",["-n","120","127.0.0.1"],{stdio:"ignore",windowsHide:true});
   t.after(()=>child.kill());
   await wait(1000);
-  // O executor do GitHub roda abaixo do normal e o processo filho herda isso.
+  // O executor do GitHub roda com prioridade de processador e de memória reduzidas, e o filho herda as duas.
   require("node:os").setPriority(child.pid,0);
+  ps("Add-Type -Namespace T -Name P -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern bool SetProcessInformation(IntPtr h,int k,ref uint d,uint s);'; $v=[uint32]5; if(![T.P]::SetProcessInformation((Get-Process -Id "+child.pid+").Handle,0,[ref]$v,4)){throw 'prioridade'}");
   const priority=()=>ps("(Get-Process -Id "+child.pid+").PriorityClass");
   const name=script("memory-priority.ps1");
   const [row]=await nativeCall(name,"inspect",[{key:"ping",pid:child.pid}]);
   assert.equal(row.state,"read");
-  assert.equal(row.cls,32);
+  console.log("processo de teste:",JSON.stringify(row));
+  assert.deepEqual([row.cls,row.original],[32,5]);
   const target={...row,eff:true};
   assert.equal((await nativeCall(name,"apply",[target]))[0].state,"changed");
   assert.equal(priority(),"BelowNormal");
