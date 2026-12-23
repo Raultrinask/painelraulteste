@@ -50,7 +50,7 @@ if(!(Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process explorer
 reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f | Out-Null
 foreach($i in 1..8){$w=Get-Process WWAHost,StartMenuExperienceHost -ErrorAction SilentlyContinue | ? {$_.Name -eq 'WWAHost'}; if($w){$w|Stop-Process -Force}; Start-Sleep 1}
 $script:cliques=0
-$f=New-Object Windows.Forms.Form; $f.Text='alvo'; $f.StartPosition='Manual'; $f.SetBounds(100,60,820,600); $f.TopMost=$false
+$f=New-Object Windows.Forms.Form; $f.Text='alvo'; $f.StartPosition='Manual'; $f.SetBounds(100,60,820,600); $f.TopMost=$true
 $b=New-Object Windows.Forms.Button; $b.Dock='Fill'; $b.Text='ALVO'; $b.Add_MouseDown({$script:cliques++}); $f.Controls.Add($b); $f.Show(); $f.Activate()
 function Espera($ms){$w=[Diagnostics.Stopwatch]::StartNew(); while($w.ElapsedMilliseconds -lt $ms){[Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15}}
 function Clique($x,$y){[U]::SetCursorPos($x,$y)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Espera 60; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Espera 150}
