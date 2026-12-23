@@ -1,0 +1,17 @@
+name: Teste temporario da Ferramenta de Captura
+on:
+  push:
+    branches: [claude/project-thread-f6tvjp]
+permissions:
+  contents: read
+jobs:
+  captura:
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./teste-print/testar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captura, path: saida }
