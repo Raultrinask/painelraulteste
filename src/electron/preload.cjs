@@ -153,6 +153,8 @@ const validInvokeChannels = new Set([
   "disk:reservedStorageStatus",
   "disk:setReservedStorage",
   "gpu:info",
+  "advisor:pc",
+  "advisor:mouse",
   "display:status",
   "display:set-hz",
   "display:confirm",

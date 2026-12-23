@@ -56,6 +56,7 @@ export default function GameVideo({gameId,installId}){
             {r.now!=null&&<td className="text-slate-400">{r.now}</td>}<td className="text-violet-200">{r.choices[mode]}</td></tr>)}</tbody>
         </table>
       </div>
+      {!!data.latency&&<p className="rounded-lg bg-violet-500/10 p-3 text-xs leading-5 text-violet-100"><b className="block text-sm">Menos atraso neste jogo</b>{data.latency} O efeito é maior quando a placa de vídeo está em 100%.</p>}
       {data.notice&&<div className="space-y-1 rounded-lg bg-white/5 p-3"><p>{data.notice}</p><p className="text-xs text-slate-300">1. Abra {data.menu}.</p><p className="text-xs text-slate-300">2. Anote os valores originais, ajuste as opções da tabela e salve no jogo.</p></div>}
       {data.conflict&&<p role="alert" className="text-amber-200">O jogo alterou preferências desde o backup. Gravação suspensa para preservar suas alterações.</p>}
       {data.editable&&!data.conflict&&<div className="flex flex-wrap items-center gap-3">

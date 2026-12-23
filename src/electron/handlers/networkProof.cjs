@@ -32,12 +32,24 @@ function linkWarning({wired,mbps,gigabit}) {
   if (!wired || !(mbps>0) || mbps>100 || !gigabit) return null;
   return "Sua placa é gigabit, mas a conexão fechou em "+mbps+" Mb/s. Troque o cabo por um Cat5e ou melhor, teste outra porta e confira se o roteador é gigabit.";
 }
+// Texto do netsh em português ou inglês. Sem a linha de faixa (Windows 10), o canal resolve: lá não existe 6 GHz.
+function wifiInfo(text) {
+  if (typeof text!=="string") return null;
+  const band=text.match(/^\s*Band[a]?\s*:\s*(2[.,]4|5|6)\s*GHz/im)?.[1]?.replace(",",".");
+  const channel=Number(text.match(/^\s*(?:Channel|Canal)\s*:\s*(\d+)/im)?.[1]);
+  const signal=Number(text.match(/^\s*(?:Signal|Sinal)\s*:\s*(\d+)\s*%/im)?.[1]);
+  const ghz=band?Number(band):channel>14?5:channel>0?2.4:null;
+  if (!ghz) return {ghz:null,signal:null,warning:"O Windows não informou a faixa do Wi-Fi. No Windows 11, ligue Configurações > Privacidade e segurança > Localização e abra esta aba de novo."};
+  const warning=ghz===2.4?"Você está no Wi-Fi de 2,4 GHz, que sofre mais interferência. Conecte na rede de 5 ou 6 GHz do roteador, ou use cabo para jogar."
+    :signal>0 && signal<60?"O sinal está em "+signal+"%. Aproxime o PC do roteador ou use cabo para jogar.":null;
+  return {ghz,signal:signal||null,warning};
+}
 function registerNetworkProof(ipcMain) {
   let busy=null;
   ipcMain.handle("network:link-check",async()=>{
     try {
-      const {adapters}=await run("link");
-      return {ok:true,adapters:adapters.map(a=>({...a,warning:linkWarning(a)}))};
+      const {adapters,wifi}=await run("link");
+      return {ok:true,wifi:adapters.some(a=>!a.wired)?wifiInfo(wifi):null,adapters:adapters.map(a=>({...a,warning:linkWarning(a)}))};
     } catch(e) { return {ok:false,error:e.message}; }
   });
   ipcMain.handle("network:quality",async()=>{
@@ -52,4 +64,4 @@ function registerNetworkProof(ipcMain) {
     finally { busy=null; }
   });
 }
-module.exports={registerNetworkProof,summarize,linkWarning};
+module.exports={registerNetworkProof,summarize,linkWarning,wifiInfo};

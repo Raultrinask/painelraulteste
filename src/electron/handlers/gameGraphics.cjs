@@ -6,6 +6,7 @@ const exec=promisify(require("node:child_process").execFile);
 const {editor,preview,hash}=require("./graphicsEditor.cjs");
 const {definitions}=require("./graphicsCatalog.cjs");
 const {video,recommend}=require("./fortnite.cjs");
+const {latencyTip}=require("./pcAdvisor.cjs");
 const {listProcesses}=require("./memorySaver.cjs");
 const join=path.join;
 async function steamRoot(){
@@ -65,7 +66,7 @@ function registerGraphics(ipc,app){
     const def=definitions[id];
     const {accounts,selected}=await locate(id,app.getPath("documents"),file,req);
     const pc=await machine();
-    const result={ok:true,accounts,account:selected?.account,menu:def.menu,rows:preview(def),recommended:recommend(pc),pc};
+    const result={ok:true,accounts,account:selected?.account,menu:def.menu,rows:preview(def),recommended:recommend(pc),pc,latency:latencyTip(id,pc.video?.name)};
     if(file&&!/^[A-Za-z]:[\\/]/.test(file))throw Error("Instalação inválida.");
     if(!file||!selected){
       if(save)throw Error("Selecione a instalação e confira os valores.");

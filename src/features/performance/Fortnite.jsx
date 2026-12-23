@@ -121,6 +121,7 @@ export default function Fortnite({detected}) {
               </select>}
           </label>)}
         </fieldset>
+        {!!data.latency&&<p className="rounded-lg bg-sky-400/10 p-3 text-xs leading-5"><b className="block text-sm">Menos atraso neste jogo</b>{data.latency} O efeito é maior quando a placa de vídeo está em 100%.</p>}
         <p className="text-xs leading-5 text-slate-400">A sugestão considera RAM, CPU e VRAM. Meça antes e depois no mesmo cenário. O modo de renderização fica a seu critério no menu do Fortnite.</p>
         {increases && <p className="text-xs text-amber-200">Resolução 3D de {format("resolution",active.resolution)} para {settings.resolution}%. A imagem pode ganhar nitidez e exigir mais da GPU.</p>}
         {(data.warning||data.open!==false||!!data.conflicts?.length) && <p role="status" className="text-xs text-amber-200">{data.warning||(data.open!==false?"Feche o Fortnite e atualize a leitura para confirmar.":"Há valores diferentes do backup e do perfil. Confira as preferências antes de continuar.")}</p>}

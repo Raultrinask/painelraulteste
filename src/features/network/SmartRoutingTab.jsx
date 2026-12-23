@@ -432,14 +432,14 @@ export default function SmartRoutingTab({
 
             <div className="p-4.5 rounded-xl bg-[#13141c] border border-[#1f212c] space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase text-[#696979]">Bufferbloat</span>
+                <span className="text-[10px] font-bold uppercase text-[#696979]">Ping com pacote grande</span>
                 <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-md text-[#A1A1B2] bg-white/[0.04]">
                   Nota: {mtuResult.bufferbloat.bloatGrade}
                 </span>
               </div>
               <div className="text-3xl font-black text-white font-mono">
                 {mtuResult.bufferbloat.bloatDelta != null ? `+${mtuResult.bufferbloat.bloatDelta}` : "--"}{" "}
-                <span className="text-xs font-sans text-[#A1A1B2]">ms sob carga</span>
+                <span className="text-xs font-sans text-[#A1A1B2]">ms a mais</span>
               </div>
               <p className="text-xs text-[#A1A1B2]">{mtuResult.bufferbloat.bloatDesc}</p>
             </div>

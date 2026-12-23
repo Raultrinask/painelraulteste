@@ -36,6 +36,10 @@ function LinkCheck() {
       <p className="text-slate-200">{a.wired ? "Cabo" : "Sem fio"} · {a.device} · <strong className="text-white">{a.mbps.toLocaleString("pt-BR")} Mb/s</strong></p>
       {a.warning && <p className="mt-2 flex gap-2 leading-5 text-amber-200"><TriangleAlert size={15} className="mt-0.5 shrink-0" />{a.warning}</p>}
     </div>)}
+    {!!state?.wifi && <div className="mt-3 border-t border-white/5 pt-3">
+      {!!state.wifi.ghz && <p className="text-slate-200">Faixa do Wi-Fi · <strong className="text-white">{state.wifi.ghz.toLocaleString("pt-BR")} GHz</strong>{state.wifi.signal ? " · sinal " + state.wifi.signal + "%" : ""}</p>}
+      {state.wifi.warning && <p className="mt-2 flex gap-2 leading-5 text-amber-200"><TriangleAlert size={15} className="mt-0.5 shrink-0" />{state.wifi.warning}</p>}
+    </div>}
   </section>;
 }
 
