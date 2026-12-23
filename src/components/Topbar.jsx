@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Ticket, CloudDownload, User, ExternalLink, Check, Sun, Moon, Laptop, LogOut, Search } from "lucide-react";
-import { RaulLogo, RaulWordmark } from "./RaulLogo.jsx";
+import { Ticket, CloudDownload, User, ExternalLink, Check, Sun, Moon, Laptop, LogOut, Search, Settings } from "lucide-react";
+import { RaulWordmark } from "./RaulLogo.jsx";
+import TopNav from "./TopNav.jsx";
 import AccountModal from "./AccountModal.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import { CONFIG } from "../config/links.js";
@@ -118,7 +119,7 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
       style={{ WebkitAppRegion: "drag" }}
     >
       <div
-        className="flex items-center justify-center h-full w-[68px] shrink-0 border-r border-[var(--border-color)] no-drag bg-black/5"
+        className="flex items-center justify-center h-full shrink-0 pl-4 pr-2 no-drag"
         style={{ WebkitAppRegion: "no-drag" }}
       >
         <div
@@ -132,13 +133,12 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
           }}
           title={isFirstRun ? "Raul Otimização — Primeira Inicialização" : "Raul Otimização — Ir para Dashboard"}
           aria-label="Raul Otimização"
-          className="group flex items-center justify-center h-9 w-9 rounded-xl hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+          className="group flex items-center justify-center h-9 px-2 rounded-xl active:scale-95 transition-all cursor-pointer"
         >
-          <RaulLogo size={32} />
+          <RaulWordmark width={78} />
         </div>
       </div>
 
-      {!isAuthScreen && !isFirstRun && <div className="panel-wordmark hidden lg:flex"><RaulWordmark width={74} /><span>OTIMIZAÇÃO</span></div>}
       {isAuthScreen ? (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none">
           <span className="text-[11px] font-bold text-[var(--text-muted)] tracking-wider uppercase">
@@ -152,27 +152,22 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
           </span>
         </div>
       ) : (
-        <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center no-drag max-w-[calc(100vw-440px)] pointer-events-auto"
-          style={{ WebkitAppRegion: "no-drag" }}
-        >
-          <button
-            type="button"
-            onClick={() => setCommandOpen(true)}
-            title="Busca rápida global (Ctrl+K)"
-            aria-label="Abrir busca rápida do painel"
-            className="cmd-trigger flex items-center gap-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--surface-secondary)] px-3 py-1.5 text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-muted)] transition-colors cursor-pointer min-w-[230px] sm:min-w-[280px]"
-          >
-            <Search size={13} className="shrink-0 text-[var(--text-muted)]" />
-            <span className="flex-1 text-left truncate">Buscar páginas, ajustes ou ações…</span>
-            <kbd className="cmd-kbd shrink-0">Ctrl K</kbd>
-          </button>
-        </div>
+        <div className="h-full no-drag" style={{ WebkitAppRegion: "no-drag" }}><TopNav /></div>
       )}
 
       <div className="flex items-center gap-2 no-drag ml-auto" style={{ WebkitAppRegion: "no-drag" }}>
         {!isFirstRun && !isAuthScreen && (
           <>
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              title="Buscar páginas, ajustes ou ações (Ctrl+K)"
+              aria-label="Abrir busca rápida do painel"
+              className="flex h-7 items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--surface-secondary)] px-2.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <Search size={13} />
+              <kbd className="cmd-kbd hidden xl:inline">Ctrl K</kbd>
+            </button>
             <div className="relative" ref={profileRef}>
               <button
                 type="button"
@@ -312,6 +307,16 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
               className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-all active:scale-95 cursor-pointer"
             >
               <CloudDownload size={13.5} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("raul:open-settings"))}
+              title="Configurações"
+              aria-label="Abrir Configurações do Painel"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--surface-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-all active:scale-95 cursor-pointer"
+            >
+              <Settings size={13.5} />
             </button>
           </>
         )}

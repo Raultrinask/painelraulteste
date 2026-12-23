@@ -5,6 +5,7 @@ import {useTabReady} from "../hooks/useTabReady.js";
 import TabLoading from "../components/TabLoading.jsx";
 import {bottleneckText,compare} from "../features/benchmark/compare.mjs";
 import TweakProof from "../features/benchmark/TweakProof.jsx";
+import Diagnostics from "../features/performance/Diagnostics.jsx";
 
 const duration=60;
 const panel="rounded-2xl border border-white/10 bg-[#10111d] p-5";
@@ -154,6 +155,7 @@ export default function Benchmark() {
             <span>{num(row.avgFps)} FPS · 1% Low {num(row.p1Low)} · {num(row.frameMs)} ms · {gib(row.ramAvg)} GiB</span>
           </div>)}</div>}
     </section>
+    <Diagnostics/>
     <p className="text-xs leading-5 text-slate-400">FPS calculado pelo tempo entre apresentações na cadeia principal. Os lows usam a média dos intervalos mais lentos. O 0,1% Low exige mil quadros. RAM inclui todo o PC e pode variar com outros apps.</p>
   </div>;
 }

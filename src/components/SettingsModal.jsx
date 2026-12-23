@@ -39,7 +39,7 @@ function getEffectiveReducedMotion() {
   }
 }
 
-export default function SettingsModal({ isOpen, onClose, isPinned, onTogglePin, onOpenWizard }) {
+export default function SettingsModal({ isOpen, onClose, onOpenWizard }) {
   const navigate = useNavigate();
   const themeMode = useThemeStore((s) => s.mode);
   const setThemeMode = useThemeStore((s) => s.setTheme);
@@ -278,8 +278,6 @@ export default function SettingsModal({ isOpen, onClose, isPinned, onTogglePin, 
             <GeneralTab
               themeMode={themeMode}
               setThemeMode={setThemeMode}
-              isPinned={isPinned}
-              onTogglePin={onTogglePin}
               reducedMotion={reducedMotion}
               onToggleReducedMotion={toggleReducedMotion}
               onOpenWizard={onOpenWizard}
