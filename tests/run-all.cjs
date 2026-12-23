@@ -37,6 +37,7 @@ const NODE_TEST_SUITES = [
   "tests/powershell-scripts.test.cjs",
   "tests/uninstaller770.test.cjs",
   "tests/dashboard790.test.cjs",
+  "tests/services791.test.cjs",
 ];
 
 const STANDALONE_TESTS = [

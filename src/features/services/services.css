@@ -1,0 +1,37 @@
+/* Aba Serviços: uma frase, um botão e a lista. */
+html .app .svc{max-width:1240px;margin:0 auto;padding:clamp(12px,3vh,32px) clamp(8px,2vw,32px) 24px;font-family:"Schibsted Grotesk","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:normal;color:var(--text-primary)}
+.svc>header{display:flex;align-items:flex-end;justify-content:space-between;gap:32px}
+html .app .svc h1{font-size:clamp(28px,2.8vw,44px);line-height:1.12;font-weight:650;letter-spacing:-.025em}
+.svc>header p{margin-top:8px;font-size:18px;color:var(--text-secondary)}
+html .app .svc-go{flex:none;min-width:190px;padding:14px 24px;border-radius:4px;font-size:17px;font-weight:650;background:var(--sem-brand);color:var(--dash-on-brand)}
+html .app .svc-go:enabled:hover{background:var(--text-primary);color:var(--app-background)}
+.svc-alert{margin-top:20px;padding:12px 16px;border-left:4px solid var(--sem-warn);background:var(--sem-warn-bg);font-size:15px}
+.svc-alert.is-error{border-color:var(--sem-err);background:var(--sem-err-bg)}
+.svc-tools{display:flex;gap:12px;margin-top:28px}
+.svc-tools label{flex:1;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid var(--input-border);border-radius:4px;background:var(--input-background);color:var(--text-secondary)}
+.svc-tools label:focus-within{border-color:var(--text-primary)}
+html .app .svc-tools input{flex:1;min-width:0;height:42px;border:0;outline:0;background:transparent;font-size:15px;color:var(--text-primary)}
+.svc-tools button{display:flex;align-items:center;gap:8px;padding:0 18px;border:1px solid var(--input-border);border-radius:4px;font-size:15px;font-weight:600}
+.svc-tools button:enabled:hover{background:var(--surface-hover)}
+.svc section{margin-top:32px}
+html .app .svc h2{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.svc h2 span{margin-left:4px;font-weight:400;color:var(--text-secondary)}
+.svc ul{list-style:none;margin:10px 0 0;padding:0;border-bottom:1px solid var(--border-color)}
+.svc-row{display:flex;align-items:center;gap:18px;padding:15px 0;border-top:1px solid var(--border-color)}
+.svc-row>i{flex:none;width:17px;height:21px;background:var(--dash-off);clip-path:polygon(68% 0,100% 100%,0 100%)}
+.svc-row[data-pending]>i{background:var(--sem-brand)}
+.svc-row>div:nth-child(2){flex:1;min-width:0}
+html .app .svc h3{font-size:16px;font-weight:650}
+.svc h3 small{margin-left:6px;font-size:13px;font-weight:400;color:var(--text-muted)}
+.svc-row p{font-size:14px;line-height:1.45;color:var(--text-secondary)}
+.svc-row b{font-weight:600;color:var(--sem-warn)}
+.svc-modes{flex:none;display:flex;border:1px solid var(--input-border);border-radius:4px;overflow:hidden}
+html .app .svc-modes button{padding:9px 14px;font-size:14px;color:var(--text-secondary)}
+.svc-modes button+button{border-left:1px solid var(--input-border)}
+html .app .svc-modes button:enabled:hover{background:var(--surface-hover);color:var(--text-primary)}
+html .app .svc-modes button[aria-pressed="true"]{background:var(--solid);color:var(--on-solid);font-weight:650}
+.svc-empty{margin-top:22px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
+.svc-empty button{color:var(--text-primary);text-decoration:underline;text-underline-offset:3px}
+.svc-log{margin-top:22px;font-size:14px}
+.svc-log summary{cursor:pointer}
+.svc-log pre{margin-top:8px;max-height:220px;overflow:auto;white-space:pre-wrap;font:inherit;color:var(--text-secondary)}
