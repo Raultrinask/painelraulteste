@@ -47,7 +47,7 @@ export default function Diagnostics({memoryOnly=false}) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {!memoryOnly && <button className="btn-ghost" onClick={()=>navigate("/games")}><Gamepad2 size={15}/>Game Boost · {boostLabel(boost)}</button>}
+        {!memoryOnly && <button className="btn-ghost" onClick={()=>navigate("/games")}><Gamepad2 size={15}/>Modo Partida · {boostLabel(boost)}</button>}
         <button className="btn-primary" disabled={busy} onClick={run}>{busy?"Amostrando…":report?"Medir novamente":"Analisar PC"}</button>
       </div>
     </header>

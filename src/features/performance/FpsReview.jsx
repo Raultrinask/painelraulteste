@@ -55,7 +55,7 @@ export default function FpsReview() {
   return <details className="mt-3 border-t border-white/10 pt-3 text-xs leading-5 text-slate-300"
     onToggle={e=>{if(e.currentTarget.open && !data && !busy)refresh();}}>
     <summary className="cursor-pointer font-semibold text-violet-200">Investigar queda de FPS</summary>
-    <p className="my-2">Com o Game Boost desligado, repita o mesmo trecho três vezes após aquecer o jogo. Mantenha resolução, modo de tela, limite de FPS, V-Sync e alimentação iguais. Mude uma coisa por vez.</p>
+    <p className="my-2">Com o Modo Partida desligado, repita o mesmo trecho três vezes após aquecer o jogo. Mantenha resolução, modo de tela, limite de FPS, V-Sync e alimentação iguais. Mude uma coisa por vez.</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {["before","after"].map(k=><label key={k}>{k==="before"?"Antes do teste":"Com um ajuste pausado"} · FPS
         <input className="mt-1 block w-full rounded-lg border border-white/10 bg-black/30 p-2 text-white" maxLength={48}

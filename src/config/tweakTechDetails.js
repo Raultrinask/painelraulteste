@@ -143,6 +143,12 @@ export const TWEAK_TECH_DETAILS = {
     reboot: false,
     profiles: ["competitive"],
   },
+  disable_mouse_acceleration: {
+    target: "HKCU\\Control Panel\\Mouse",
+    change: "MouseSpeed = 0 · MouseThreshold1 = 0 · MouseThreshold2 = 0",
+    reboot: false,
+    profiles: [],
+  },
   disable_sticky_keys: {
     target: "HKCU\\Control Panel\\Accessibility\\StickyKeys",
     change: "Flags = 506 (desativa atalho Shift 5x)",

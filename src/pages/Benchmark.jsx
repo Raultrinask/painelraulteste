@@ -3,7 +3,8 @@ import {Link,useSearchParams} from "react-router-dom";
 import {Activity, Gauge, History, RotateCcw, TriangleAlert} from "lucide-react";
 import {useTabReady} from "../hooks/useTabReady.js";
 import TabLoading from "../components/TabLoading.jsx";
-import {compare} from "../features/benchmark/compare.mjs";
+import {bottleneckText,compare} from "../features/benchmark/compare.mjs";
+import TweakProof from "../features/benchmark/TweakProof.jsx";
 
 const duration=60;
 const panel="rounded-2xl border border-white/10 bg-[#10111d] p-5";
@@ -79,6 +80,7 @@ export default function Benchmark() {
   const pair=data?.pairs[exe];
   const before=pair?.before,after=pair?.after;
   const report=compare(before,after);
+  const limit=bottleneckText(after||before);
   const history=data?.history.filter(x=>x.exe===exe)||[];
   async function start(slot) {
     if (capture || !exe) return;
@@ -136,6 +138,12 @@ export default function Benchmark() {
         </tr>)}</tbody>
       </table></div>
     </section>}
+    {limit && <section className={panel}>
+      <p className="text-xs text-slate-400">O que segurou o FPS nesta cena</p>
+      <h2 className="mt-1 text-lg font-bold text-white">{limit[0]}</h2>
+      <p className="mt-1 text-sm leading-6 text-slate-300">{limit[1]}</p>
+    </section>}
+    <TweakProof before={before} after={after} report={report} capturing={!!capture} onMeasure={start}/>
     {before && !capture && <button className="btn-ghost" onClick={()=>{say("");load("clear",exe);}}><RotateCcw size={14}/>Limpar par atual</button>}
     <section className={panel}>
       <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white"><History size={16}/>Histórico do jogo · VIP</h2>

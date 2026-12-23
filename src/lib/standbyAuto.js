@@ -13,10 +13,17 @@ function readInitialEnabled() {
   }
 }
 
+// Com 16 GB ou mais, esvaziar o cache sem necessidade só faz o Windows reler arquivos do disco.
+export function shouldPurge(usage) {
+  if (!(usage?.total > 0)) return true;
+  return Math.round(usage.total / 1024 ** 3) < 16 || usage.pressure !== "normal";
+}
+
 export const useStandbyAutoStore = create((set, get) => ({
   enabled: readInitialEnabled(),
   nextRunAt: readInitialEnabled() ? Date.now() + STANDBY_INTERVAL_MS : null,
   lastRunAt: null,
+  lastSkippedAt: null,
   lastFreedMb: null,
   lastError: null,
   running: false,
@@ -31,6 +38,16 @@ export const useStandbyAutoStore = create((set, get) => ({
       nextRunAt: enabled ? Date.now() + STANDBY_INTERVAL_MS : null,
       lastError: null,
     });
+  },
+
+  // Chamado pelo temporizador. O botão "Limpar agora" continua limpando sempre.
+  runScheduled: async () => {
+    if (!window.api?.invoke || get().running) return null;
+    const usage = await window.api.invoke("memory:usage").catch(() => null);
+    if (!get().enabled) return null;
+    if (shouldPurge(usage)) return get().runNow({ silent: true });
+    set({ lastSkippedAt: Date.now(), nextRunAt: Date.now() + STANDBY_INTERVAL_MS });
+    return null;
   },
 
   runNow: async ({ silent = false } = {}) => {
@@ -79,20 +96,22 @@ export const useStandbyAutoStore = create((set, get) => ({
 
 export function useStandbyAutoRunner(active = true) {
   const enabled = useStandbyAutoStore((s) => s.enabled);
-  const runNow = useStandbyAutoStore((s) => s.runNow);
+  const runScheduled = useStandbyAutoStore((s) => s.runScheduled);
 
   useEffect(() => {
     if (!active || !enabled || !window.api?.invoke) return;
     if (!useStandbyAutoStore.getState().nextRunAt) {
       useStandbyAutoStore.setState({ nextRunAt: Date.now() + STANDBY_INTERVAL_MS });
     }
+    let checking = false;
     const tick = setInterval(() => {
       const state = useStandbyAutoStore.getState();
-      if (!state.enabled || state.running) return;
+      if (!state.enabled || state.running || checking) return;
       if (state.nextRunAt && Date.now() >= state.nextRunAt) {
-        void runNow({ silent: true });
+        checking = true;
+        void runScheduled().finally(() => { checking = false; });
       }
     }, 1000);
     return () => clearInterval(tick);
-  }, [active, enabled, runNow]);
+  }, [active, enabled, runScheduled]);
 }

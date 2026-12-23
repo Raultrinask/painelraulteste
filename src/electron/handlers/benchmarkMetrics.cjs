@@ -4,6 +4,18 @@ const {randomUUID} = require("node:crypto");
 
 const round = v => Math.round(v * 100) / 100;
 
+// Quem segurou o FPS na cena medida. busy é o tempo ocupado da GPU em cada quadro.
+function bottleneck(ms,busy) {
+  let frames=0,total=0,gpu=0;
+  ms.forEach((v,i)=>{
+    if (!(v>0) || !(busy[i]>=0)) return;
+    frames++; total+=v; gpu+=Math.min(v,busy[i]);
+  });
+  if (frames<100 || gpu===0) return {gpuBusy:null,limit:"unknown"};
+  const share=Math.round(100*gpu/total);
+  return {gpuBusy:share,limit:share>=95?"gpu":share<=80?"cpu":"balanced"};
+}
+
 function metrics(ms) {
   const times = ms.filter(v => Number.isFinite(v) && v > 0).sort((a,b)=>b-a);
   if (times.length < 100) throw Error("Poucos quadros para uma leitura confiável. Repita a captura.");
@@ -35,7 +47,7 @@ function createFrames(exe) {
       const headers=values.map(s=>field(s).toLowerCase());
       const time=headers.indexOf("msbetweenpresents");
       if (time<0) return;
-      columns={time,name:headers.indexOf("application"),pid:headers.indexOf("processid"),chain:headers.indexOf("swapchainaddress")};
+      columns={time,gpu:headers.indexOf("msgpuactive"),name:headers.indexOf("application"),pid:headers.indexOf("processid"),chain:headers.indexOf("swapchainaddress")};
       return;
     }
     if (columns.name>=0 && field(values[columns.name]||"").toLowerCase()!==exe.toLowerCase()) return;
@@ -43,21 +55,25 @@ function createFrames(exe) {
     if (!Number.isFinite(ms) || ms<=0) return;
     const id=(values[columns.pid]||"")+":"+(values[columns.chain]||"");
     if (++count>500000 || (!chains.has(id) && chains.size>128)) { overflow=true;return; }
-    if (!chains.has(id)) chains.set(id,[]);
-    chains.get(id).push(ms);
+    if (!chains.has(id)) chains.set(id,{ms:[],gpu:[]});
+    const chain=chains.get(id);
+    chain.ms.push(ms);
+    const raw=columns.gpu<0?"":field(values[columns.gpu]||"");
+    chain.gpu.push(raw===""?NaN:Number(raw));
   }
-  const primary=()=>Array.from(chains.values()).reduce((a,b)=>a.length>=b.length?a:b,[]);
+  const primary=()=>Array.from(chains.values()).reduce((a,b)=>a.ms.length>=b.ms.length?a:b,{ms:[],gpu:[]});
   function finish(duration) {
     if (overflow) throw Error("Captura grande demais. Repita o teste com a janela do jogo ativa.");
     if (!columns) throw Error("Sem dados compatíveis do PresentMon. Confira se o jogo está ativo e repita.");
-    const data=metrics(primary());
+    const main=primary();
+    const data={...metrics(main.ms),...bottleneck(main.ms,main.gpu)};
     if (data.measuredSeconds < duration*0.85 || data.measuredSeconds > duration*1.15) {
       throw Error("Captura incompleta ou interrompida. Mantenha o jogo ativo durante todo o teste.");
     }
     return data;
   }
   function live() {
-    const values=primary();
+    const values=primary().ms;
     if (!values.length) return {samples:0,liveFps:null};
     const slice=values.slice(-120);
     return {samples:values.length,liveFps:round(1000*slice.length/slice.reduce((a,b)=>a+b,0))};
@@ -106,4 +122,4 @@ function createStore(dir,allowed) {
   return {add,read,clear};
 }
 
-module.exports={createFrames,createStore,metrics};
+module.exports={createFrames,createStore,metrics,bottleneck};

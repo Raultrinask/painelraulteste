@@ -41,7 +41,7 @@ import supremacyBanner from "../assets/supremacy-partner.webp";
 // DEFINIÇÃO DAS 10 DIMENSÕES DO RADAR / SPIDER CHART (ORDEM EXATA DA REFERÊNCIA)
 // ============================================================================
 const RADAR_CATEGORIES = [
-  { id: "jogos", label: "Jogos", tweaks: ["dxgi_flip_model", "disable_gamebar", "disable_gamebar_recording", "system_profile_games", "optimize_keyboard_response", "disable_sticky_keys"] },
+  { id: "jogos", label: "Jogos", tweaks: ["dxgi_flip_model", "disable_gamebar", "disable_gamebar_recording", "system_profile_games", "optimize_keyboard_response", "disable_mouse_acceleration", "disable_sticky_keys"] },
   { id: "sistema", label: "Sistema", tweaks: ["enable_taskbar_end_task", "classic_context_menu", "disable_start_recommendations", "system_profile_responsiveness", "disable_transparency", "disable_animations", "visualfx_performance"] },
   { id: "privacidade", label: "Privacidade", tweaks: ["disable_telemetry", "disable_telemetry_tasks", "powershell_telemetry_optout", "disable_advertising_id", "disable_windows_ai", "disable_office_telemetry"] },
   { id: "rede", label: "Rede", tweaks: ["disable_nic_interrupt_moderation", "disable_nic_eee", "disable_wu_p2p"] },
@@ -66,6 +66,7 @@ const TWEAK_ICONS_HOME = {
   disable_mpo: Cpu,
   disable_hpet: Clock,
   optimize_keyboard_response: Zap,
+  disable_mouse_acceleration: Zap,
   disable_sticky_keys: Check,
   disable_reserved_storage: HardDrive,
   disable_telemetry: ShieldAlert,
@@ -911,7 +912,7 @@ const SparklineCurve = React.memo(function SparklineCurve({ data = [], strokeCol
 // ============================================================================
 // COMPONENTE ESCADA DE BARRAS DE OTIMIZAÇÃO (ISOLADO COM REACT.MEMO)
 // ============================================================================
-const TweakStaircase = React.memo(function TweakStaircase({ tweakList = [], totalTweaks = 36, onNavigate }) {
+const TweakStaircase = React.memo(function TweakStaircase({ tweakList = [], totalTweaks = 37, onNavigate }) {
   const [hoveredTweak, setHoveredTweak] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 

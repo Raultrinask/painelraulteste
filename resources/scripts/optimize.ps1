@@ -18,7 +18,7 @@ $hkcuTweaks = @(
   "disable_gamebar_recording", "disable_advertising_id", "disable_suggested_content",
   "disable_bing_websearch", "disable_lockscreen_ads", "disable_transparency",
   "disable_animations", "visualfx_performance", "disable_usb_selective_suspend",
-  "disable_fse", "disable_office_telemetry"
+  "disable_fse", "disable_office_telemetry", "disable_mouse_acceleration"
 )
 
 if (-not $isAdmin -and ($hkcuTweaks -notcontains $Tweak)) {
@@ -610,6 +610,26 @@ switch ($Tweak) {
         Set-Reg "HKCU:\Control Panel\Keyboard" "KeyboardSpeed" String "31"
       }
     }
+  }
+  "disable_mouse_acceleration" {
+    $mouse = "HKCU:\Control Panel\Mouse"
+    if ($Action -eq "apply") {
+      Capture-RegistryEntries @(@($mouse, "MouseSpeed"), @($mouse, "MouseThreshold1"), @($mouse, "MouseThreshold2"))
+      Set-Reg $mouse "MouseSpeed" String "0"
+      Set-Reg $mouse "MouseThreshold1" String "0"
+      Set-Reg $mouse "MouseThreshold2" String "0"
+    } else {
+      Restore-RegistryFromSnapshotOrFallback {
+        Set-Reg $mouse "MouseSpeed" String "1"
+        Set-Reg $mouse "MouseThreshold1" String "6"
+        Set-Reg $mouse "MouseThreshold2" String "10"
+      }
+    }
+    # Aplica na sessão atual, sem precisar sair e entrar de novo.
+    $saved = Get-ItemProperty -LiteralPath $mouse
+    $values = [int[]]@($saved.MouseThreshold1, $saved.MouseThreshold2, $saved.MouseSpeed)
+    Add-Type -Namespace Raul -Name Mouse -MemberDefinition '[DllImport("user32.dll", SetLastError=true)] public static extern bool SystemParametersInfo(uint action, uint param, int[] data, uint flags);'
+    if (-not [Raul.Mouse]::SystemParametersInfo(4, 0, $values, 2)) { Write-Host "O novo valor vale a partir do próximo login." }
   }
   "disable_sticky_keys" {
     $pairs = @(

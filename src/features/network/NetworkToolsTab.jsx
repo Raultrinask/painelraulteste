@@ -1,6 +1,7 @@
 import React from "react";
 import { Gauge, Network, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react";
 import { NETWORK_KEYS } from "../../store/entitlementsStore.js";
+import NetworkProof from "./NetworkProof.jsx";
 import { VipFeatureLock } from "../../components/VipFeatureLock.jsx";
 
 export default function NetworkToolsTab({
@@ -19,6 +20,7 @@ export default function NetworkToolsTab({
 }) {
   return (
     <div className="space-y-4">
+      <NetworkProof />
       <div className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-5 shadow-xl space-y-4">
         <div>
           <h3 className="text-sm font-bold text-white flex items-center gap-2">

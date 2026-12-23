@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import DisplayRate from "./DisplayRate.jsx";
 import { Monitor, RefreshCw, Gamepad2, ArrowUpRight } from "lucide-react";
 
 const modes = [["system", "Padrão do Windows"], ["performance", "Alto desempenho"], ["saving", "Economia de energia"]];
@@ -44,6 +45,7 @@ export default function GpuPanel() {
         </div>
       </div>) : <p className="mt-3 text-xs text-slate-400">{busy ? "Consultando o Windows…" : "Nenhum adaptador identificado."}</p>}
     </div>
+    <DisplayRate />
     <div className="grid gap-3 xl:grid-cols-2">
       <div className={card}>
         <h3 className="flex items-center gap-2 text-sm font-semibold text-white"><Gamepad2 size={16} className="text-violet-300" /> GPU por jogo</h3>

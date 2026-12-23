@@ -10,7 +10,7 @@ $ids = @(
   "disable_nagle", "disable_fse", "disable_mpo",
   "disable_hpet", "system_profile_responsiveness", "system_profile_games",
   "disable_office_telemetry", "disable_sysmain", "disable_wsearch",
-  "optimize_keyboard_response", "disable_sticky_keys", "disable_usb_selective_suspend",
+  "optimize_keyboard_response", "disable_sticky_keys", "disable_mouse_acceleration", "disable_usb_selective_suspend",
   "disable_nic_interrupt_moderation", "disable_nic_eee",
   "disable_wu_p2p", "classic_context_menu", "enable_taskbar_end_task",
   "disable_windows_ai", "disable_start_recommendations", "disable_wpbt", "disable_reserved_storage",
@@ -122,6 +122,11 @@ function Get-TweakStatus($id) {
     }
     "optimize_keyboard_response" {
       $ok = (Test-RegistryValue "HKCU:\Control Panel\Keyboard" "KeyboardDelay" "0" "String") -and (Test-RegistryValue "HKCU:\Control Panel\Keyboard" "KeyboardSpeed" "31" "String")
+      return $(if ($ok) { "applied" } else { "not-applied" })
+    }
+    "disable_mouse_acceleration" {
+      $mouse = "HKCU:\Control Panel\Mouse"
+      $ok = (Test-RegistryValue $mouse "MouseSpeed" "0" "String") -and (Test-RegistryValue $mouse "MouseThreshold1" "0" "String") -and (Test-RegistryValue $mouse "MouseThreshold2" "0" "String")
       return $(if ($ok) { "applied" } else { "not-applied" })
     }
     "disable_sticky_keys" {

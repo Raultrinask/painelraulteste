@@ -11,7 +11,7 @@ const groups = {
   fps: ["disable_gamebar","disable_gamebar_recording","disable_fse","disable_mpo","dxgi_flip_model","system_profile_games","system_profile_responsiveness"],
   visual: ["disable_animations","disable_transparency","visualfx_performance","enable_taskbar_end_task"],
   privacidade: ["disable_telemetry","disable_advertising_id","disable_suggested_content","disable_bing_websearch","disable_lockscreen_ads","disable_office_telemetry","disable_start_recommendations"],
-  entrada: ["optimize_keyboard_response","disable_sticky_keys"],
+  entrada: ["optimize_keyboard_response","disable_mouse_acceleration","disable_sticky_keys"],
   rede: ["disable_nagle","disable_nic_interrupt_moderation","disable_nic_eee","disable_wu_p2p"],
 };
 const groupOf = id => Object.keys(groups).find(group=>groups[group].includes(id)) || "sistema";

@@ -12,6 +12,7 @@ const catalog = new Map([
   ["spotify","Spotify"], ["steamwebhelper","Interface do Steam"], ["epicgameslauncher","Epic Games"],
   ["slack","Slack"], ["ccxprocess","Adobe Creative Cloud"], ["onedrive","OneDrive"]
 ]);
+const {VOICE} = require("./voiceApps.cjs");
 const settings = new Map([
   ["startup","ms-settings:startupapps"], ["background","ms-settings:appsfeatures"],
   ["capture","ms-settings:gaming-gamedvr"], ["taskbar","ms-settings:taskbar"],
@@ -66,6 +67,7 @@ function nativeCall(script,mode,rows) {
 }
 
 function valid(row) {
+  if (row?.eff && ![row.cls,row.ctl,row.eco].every(n=>Number.isInteger(n) && n>=0 && n<=0xffffffff)) return false;
   return catalog.has(row?.key) && Number.isSafeInteger(row.pid) && row.pid>0 &&
     typeof row.started==="string" && /^\d{15,20}$/.test(row.started) && [4,5].includes(row.original);
 }
@@ -97,7 +99,7 @@ function createSaver({list,call,file}) {
       candidates, managed:candidates.reduce((n,c)=>n+c.managed,0)};
   }
 
-  async function change(action,keys,origin="manual",snapshot=null) {
+  async function change(action,keys,origin="manual",snapshot=null,efficiency=false) {
     if (busy) throw Error("Uma operação de memória está em andamento.");
     if (!["apply","undo"].includes(action) || !Array.isArray(keys) || !keys.length ||
         !keys.every(k=>catalog.has(k))) throw Error("Selecione apenas os aplicativos disponíveis.");
@@ -118,7 +120,7 @@ function createSaver({list,call,file}) {
       if (!requested.length) throw Error("Os processos selecionados já saíram. Atualize a lista.");
       const inspected=undo ? requested : await call("inspect",requested);
       const pending=inspected.filter(r=>valid(r) && requested.some(p=>p.key===r.key && p.pid===r.pid))
-        .map(r=>auto ? {...r,origin:"boost"} : r);
+        .map(r=>auto && !undo ? {...r,origin:"boost",eff:efficiency && !VOICE.has(r.key)} : r);
       if (!pending.length) return {ok:true, changed:0, skipped:requested.length};
       const keep=prior.filter(p=>!pending.some(r=>r.pid===p.pid));
       // Salva o valor original antes de qualquer alteração, inclusive se o painel fechar.
@@ -138,6 +140,22 @@ function createSaver({list,call,file}) {
   return {snapshot,change,automated:()=>read().filter(r=>r.origin==="boost")};
 }
 
+// Pede para o app fechar, como o X da janela. Nunca força: trabalho não salvo continua protegido.
+async function closeApp(key,{list=listProcesses,wait=3000,ask}={}) {
+  if (!catalog.has(key)) throw Error("Escolha um aplicativo da lista.");
+  const find=async()=>(await list()).find(g=>g.key===key);
+  const group=await find();
+  if (!group) return {ok:true,closed:true,freed:0};
+  const request=ask || (pids=>promisify(execFile)(
+    path.join(process.env.SystemRoot || "C:\\Windows","System32","taskkill.exe"),
+    pids.flatMap(pid=>["/PID",String(pid)]),{windowsHide:true,timeout:10000}));
+  // O taskkill devolve erro quando parte dos processos não tem janela. O resultado vem da nova leitura.
+  await request(group.pids).catch(()=>{});
+  await new Promise(r=>setTimeout(r,wait));
+  const left=await find();
+  return {ok:true,closed:!left,freed:Math.max(0,group.bytes-(left?.bytes||0))};
+}
+
 function registerSaver(ipcMain,getScriptPath) {
   let saver, reading;
   function get() {
@@ -155,10 +173,14 @@ function registerSaver(ipcMain,getScriptPath) {
     try { return await get().change(data?.action,data?.keys); }
     catch(error) { return {ok:false,error:error.message}; }
   });
+  ipcMain.handle("memory:close-app",async(_, key)=>{
+    try { return await closeApp(key); }
+    catch(error) { return {ok:false,error:error.message}; }
+  });
   ipcMain.handle("memory:settings",async(_, id)=>{
     if (!settings.has(id)) return {ok:false};
     await require("electron").shell.openExternal(settings.get(id));
     return {ok:true};
   });
 }
-module.exports={registerSaver,groupsFromCsv,listProcesses,nativeCall,createSaver};
+module.exports={registerSaver,groupsFromCsv,listProcesses,nativeCall,createSaver,closeApp};

@@ -86,6 +86,7 @@ const TWEAK_ICONS = {
   "raul-plan": BatteryCharging,
   disable_nagle: Wifi,
   optimize_keyboard_response: Keyboard,
+  disable_mouse_acceleration: MousePointerClick,
   disable_sticky_keys: Keyboard,
   disable_usb_selective_suspend: BatteryCharging,
   disable_nic_interrupt_moderation: Activity,

@@ -1,5 +1,5 @@
 // ============================================================
-// RAUL OTIMIZAÇÃO — CATÁLOGO CANÔNICO DOS 36 TWEAKS ZERO-PLACEBO
+// RAUL OTIMIZAÇÃO — CATÁLOGO CANÔNICO DOS TWEAKS ZERO-PLACEBO
 // src/config/tweaksCatalog.js
 // Fonte única compartilhada por Dashboard (Home) e OptimizationHub.
 // ============================================================
@@ -22,7 +22,7 @@ export const TWEAKS_CATALOG = [
     category: "LATENCIA",
     homeCategory: "JOGOS",
     risk: "baixo",
-    impact: "Alto",
+    impact: "Baixo",
     impactDesc: "Prioriza tarefas interativas no MMCSS",
     description: "Ajusta reserva de CPU do MMCSS priorizando processos interativos.",
   },
@@ -47,6 +47,18 @@ export const TWEAKS_CATALOG = [
     impact: "Médio",
     impactDesc: "Ajusta KeyboardDelay=0 e KeyboardSpeed=31",
     description: "Define KeyboardDelay=0 e KeyboardSpeed=31 no registro.",
+  },
+  {
+    id: "disable_mouse_acceleration",
+    title: "Mira sem aceleração do mouse",
+    category: "LATENCIA",
+    homeCategory: "LATÊNCIA",
+    risk: "baixo",
+    manualOnly: true,
+    impact: "Médio",
+    impactDesc: "Movimento do mouse sempre igual",
+    warning: "Muda a sensação do mouse. Dê alguns dias para se acostumar ou desfaça.",
+    description: "Desliga a precisão do ponteiro para o mouse responder sempre igual. Não aumenta FPS.",
   },
   {
     id: "disable_sticky_keys",
