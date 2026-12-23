@@ -12,7 +12,7 @@ const {wifiInfo}=require("../src/electron/handlers/networkProof.cjs");
 const windows={skip:process.platform!=="win32"};
 const script=name=>path.resolve(__dirname,"../resources/scripts",name);
 function tmp(t) {
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"p790-"));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"p7100-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   return path.join(dir,"power.json");
 }
