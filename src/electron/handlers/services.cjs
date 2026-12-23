@@ -4,24 +4,24 @@ const { runPersistentPs } = require("./_psWorker.cjs");
 const VALID_STATES = new Set(["disabled", "manual", "automatic"]);
 
 const SERVICES = [
-  { id: "DiagTrack",         name: "DiagTrack (Telemetry)",         recommendation: "manual",   description: "Telemetria da Microsoft. Pode ser desativado." },
-  { id: "dmwappushservice",  name: "dmwappushservice (WAP Push)",   recommendation: "manual",   description: "Serviço de mensagens WAP. Geralmente inútil." },
-  { id: "MapsBroker",        name: "MapsBroker",                    recommendation: "manual",   description: "Baixa mapas offline. Inútil se você não usa." },
-  { id: "lfsvc",             name: "Geolocation Service",           recommendation: "manual",   description: "Serviço de geolocalização do Windows." },
-  { id: "RetailDemo",        name: "RetailDemo Service",            recommendation: "disabled", description: "Modo de demonstração de loja. Desativável." },
-  { id: "TrkWks",            name: "Distributed Link Tracking",     recommendation: "manual",   description: "Rastreamento de links em rede. Raramente útil em PC doméstico." },
-  { id: "WerSvc",            name: "Windows Error Reporting",       recommendation: "manual",   description: "Envio de relatórios de erro para Microsoft." },
-  { id: "WSearch",           name: "Windows Search",                recommendation: "manual",   description: "Indexação de busca no Windows." },
-  { id: "SysMain",           name: "SysMain (Superfetch)",          recommendation: "manual",   description: "Pré-carregamento em RAM. Em SSDs é desnecessário." },
-  { id: "Fax",               name: "Fax",                           recommendation: "disabled", description: "Serviço de fax. Raramente usado em computadores modernos." },
-  { id: "PrintNotify",       name: "PrintNotify",                   recommendation: "manual",   description: "Notificações de impressora." },
-  { id: "RemoteRegistry",    name: "RemoteRegistry",                recommendation: "disabled", description: "Acesso remoto ao registro. Risco de segurança." },
-  { id: "TabletInputService",name: "Touch Keyboard Service",        recommendation: "manual",   description: "Teclado virtual. Pode ser desativado se não usa touch." },
-  { id: "XblAuthManager",    name: "Xbox Live Auth Manager",        recommendation: "manual",   description: "Autenticação Xbox Live. Manter em Manual evita quebrar Xbox Game Pass PC e jogos da Microsoft Store." },
-  { id: "XblGameSave",       name: "Xbox Live Game Save",           recommendation: "manual",   description: "Save na nuvem do Xbox. Manter em Manual preserva sincronização de saves no Game Pass." },
-  { id: "XboxGipSvc",        name: "Xbox Accessory Management",     recommendation: "manual",   description: "Gerenciamento de controles/headsets Xbox. Não desativar se usar controle Xbox." },
-  { id: "XboxNetApiSvc",     name: "Xbox Live Networking",          recommendation: "manual",   description: "Serviço de rede Xbox Live. Manter em Manual preserva multiplayer de jogos Xbox/Forza/Minecraft." },
-  { id: "WMPNetworkSvc",     name: "Windows Media Player Network",  recommendation: "disabled", description: "Streaming de mídia via WMP. Raramente usado." }
+  { id: "DiagTrack", name: "Telemetria da Microsoft", recommendation: "manual", description: "Envia dados de uso do Windows para a Microsoft." },
+  { id: "dmwappushservice", name: "Mensagens WAP", recommendation: "manual", description: "Recebe mensagens de operadora usadas pela telemetria." },
+  { id: "MapsBroker", name: "Mapas offline", recommendation: "manual", description: "Baixa e atualiza mapas para usar sem internet." },
+  { id: "lfsvc", name: "Localização", recommendation: "manual", description: "Informa aos aplicativos onde o PC está." },
+  { id: "RetailDemo", name: "Demonstração de loja", recommendation: "disabled", description: "Modo de vitrine usado em lojas." },
+  { id: "TrkWks", name: "Rastreio de atalhos", recommendation: "manual", description: "Segue arquivos movidos entre discos e PCs da rede." },
+  { id: "WerSvc", name: "Relatório de erros", recommendation: "manual", description: "Envia relatórios de travamento para a Microsoft." },
+  { id: "WSearch", name: "Busca do Windows", recommendation: "manual", description: "Cria o índice que deixa a busca de arquivos rápida.", neededFor: "a busca do menu Iniciar" },
+  { id: "SysMain", name: "SysMain (Superfetch)", recommendation: "manual", description: "Carrega na memória os programas que você mais abre." },
+  { id: "Fax", name: "Fax", recommendation: "disabled", description: "Envia e recebe fax." },
+  { id: "PrintNotify", name: "Avisos da impressora", recommendation: "manual", description: "Mostra avisos e janelas da impressora.", neededFor: "impressora" },
+  { id: "RemoteRegistry", name: "Registro remoto", recommendation: "disabled", description: "Deixa outros PCs da rede mudarem o registro." },
+  { id: "TabletInputService", name: "Teclado virtual e caneta", recommendation: "manual", description: "Teclado na tela, escrita à mão e painel de emojis.", neededFor: "tela de toque, caneta ou o painel de emojis" },
+  { id: "XblAuthManager", name: "Login do Xbox", recommendation: "manual", description: "Entra na conta Xbox em jogos da Microsoft Store e do Game Pass.", neededFor: "jogos do Xbox ou Game Pass" },
+  { id: "XblGameSave", name: "Saves do Xbox na nuvem", recommendation: "manual", description: "Sincroniza o progresso dos jogos do Xbox e do Game Pass.", neededFor: "jogos do Xbox ou Game Pass" },
+  { id: "XboxGipSvc", name: "Controles do Xbox", recommendation: "manual", description: "Gerencia controles e headsets Xbox.", neededFor: "controle ou headset Xbox" },
+  { id: "XboxNetApiSvc", name: "Rede do Xbox", recommendation: "manual", description: "Faz o multiplayer dos jogos da Xbox Live funcionar.", neededFor: "jogos do Xbox ou Game Pass" },
+  { id: "WMPNetworkSvc", name: "Compartilhar mídia do Media Player", recommendation: "disabled", description: "Transmite músicas e vídeos do PC para a rede." }
 ];
 
 async function queryServicesRealtime() {
