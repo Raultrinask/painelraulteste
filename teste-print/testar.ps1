@@ -23,15 +23,13 @@ public static class U{
  public static void Combo(){byte[] k={0x5B,0x10,0x53};foreach(var b in k)keybd_event(b,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(80);for(int i=2;i>=0;i--)keybd_event(k[i],0,2,UIntPtr.Zero);}
 }
 '@
-function Foto($n){try{$b=[Windows.Forms.SystemInformation]::VirtualScreen;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;$g=[Drawing.Graphics]::FromImage($i);$g.CopyFromScreen($b.X,$b.Y,0,0,$i.Size);$i.Save("$pwd\saida\$n.png");$g.Dispose();$i.Dispose()}catch{"foto $n falhou: $_"}}
-Get-ComputerInfo OsName,OsBuildNumber,WindowsVersion | Format-List
-"sessao $((Get-Process -Id $PID).SessionId) usuario $env:USERNAME"
-Get-AppxPackage *ScreenSketch* | Format-List Name,Version,Status
-Get-Process explorer,ShellExperienceHost,StartMenuExperienceHost,SnippingTool,ShellHost -ErrorAction SilentlyContinue | Format-Table Name,Id,SessionId
-[U]::All()
-Foto '0-inicio'
-'--- Win+Shift+S'
-[U]::Combo(); Start-Sleep 6; Foto '1-atalho'; [U]::All(); "centro: $([U]::At(500,400))"
-'--- ms-screenclip'
-Start-Process 'ms-screenclip:'; Start-Sleep 8; Foto '2-uri'; [U]::All(); "centro: $([U]::At(500,400))"
-Get-Process SnippingTool,ScreenClippingHost -ErrorAction SilentlyContinue | Format-Table Name,Id,SessionId
+function Foto($n){try{$b=[Windows.Forms.SystemInformation]::VirtualScreen;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;$g=[Drawing.Graphics]::FromImage($i);$g.CopyFromScreen($b.X,$b.Y,0,0,$i.Size);$s=New-Object Drawing.Bitmap $i,768,576;$m=New-Object IO.MemoryStream;$s.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg);"IMG $n "+[Convert]::ToBase64String($m.ToArray());$g.Dispose()}catch{"foto $n falhou: $_"}}
+"INICIO"
+Get-Process WWAHost,SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 2
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+"centro: $([U]::At(500,400))"; Foto '0'
+[U]::Combo(); Start-Sleep 6; "atalho: $([U]::At(500,400))"; Foto '1'
+Start-Process 'ms-screenclip:'; Start-Sleep 7; "uri: $([U]::At(500,400))"; Foto '2'
+Get-AppxPackage *ScreenSketch* | Get-AppxPackageManifest | % { $_.Package.Applications.Application | % { $_.Id; $_.Extensions.InnerXml } }
+"FIM"
