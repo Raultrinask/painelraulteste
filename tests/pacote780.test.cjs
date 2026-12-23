@@ -198,8 +198,11 @@ test("Windows: pausa, limite de envio e restauração completos",windows,async()
   const policies=()=>ps("@(Get-NetQosPolicy -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object Name -like 'RaulPartida_*').Count");
   const rate=()=>ps("(Get-NetQosPolicy -PolicyStore ActiveStore | Where-Object Name -eq 'RaulPartida_chrome.exe').ThrottleRateAction");
   const task=()=>ps("[string](Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName ScheduledDefrag -ErrorAction SilentlyContinue).State");
+  // A máquina do GitHub vem com os dois desligados; liga para exercitar a pausa de verdade.
+  if (process.env.GITHUB_ACTIONS) ps("Set-Service WSearch -StartupType Manual; Start-Service WSearch; Enable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName ScheduledDefrag | Out-Null");
   const before=await session.nativeCall(name,"inspect",{});
   const original=[search(),task()];
+  if (process.env.GITHUB_ACTIONS) assert.deepEqual([before.search,before.defrag],[true,true]);
   const journal={search:before.search,defrag:before.defrag,qos:true};
   try {
     const applied=await session.nativeCall(name,"apply",{...journal,mbps:2,executables:["chrome.exe","steam.exe"]});
