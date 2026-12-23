@@ -54,7 +54,9 @@ public class RaulMouseRate : NativeWindow {
     }
 }
 '@
-  $devices = @([RaulMouseRate]::Measure($Seconds) | ForEach-Object { ,@{ buckets = $_ } })
+  $rows = [RaulMouseRate]::Measure($Seconds)
+  # Cópia item a item: o PowerShell 5.1 grava como objeto a lista que passou pelo pipeline.
+  $devices = @(foreach ($row in $rows) { @{ buckets = @(foreach ($n in $row) { [int]$n }) } })
   $result = @{ ok = $true; bucketMs = 250; devices = $devices }
 } catch { $result = @{ ok = $false; error = $_.Exception.Message } }
 $result | ConvertTo-Json -Depth 4 -Compress
