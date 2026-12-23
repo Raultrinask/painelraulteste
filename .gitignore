@@ -49,3 +49,6 @@ desktop.ini
 .qwen/
 .agents/
 .claude/
+
+# Registro local que os testes de rede gravam
+.config/

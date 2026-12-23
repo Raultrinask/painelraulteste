@@ -12,6 +12,8 @@ const ttl = new Map([
 const slots = new Map();
 const lastKnown = new Map();
 let warmRun = 0;
+let warming = false;
+const asked = new Set();
 export function peekPanelRead(key) {
   return lastKnown.has(key) ? lastKnown.get(key) : null;
 }
@@ -31,8 +33,12 @@ export function panelRead(key, arg, force=false) {
   if (!ttl.has(key) || (["memory:compression","memory:standbylist"].includes(key) && arg!=="status"))
     throw new TypeError("Apenas consultas do painel podem ser reutilizadas.");
   const old=slots.get(key);
+  const byTab=!warming;
   if (!force && old) {
-    if (old.task) return old.task;
+    if (old.task) {
+      if (byTab) hold(old.task);
+      return old.task;
+    }
     if (old.until > Date.now()) return Promise.resolve(old.value);
   }
   const slot={};
@@ -53,7 +59,16 @@ export function panelRead(key, arg, force=false) {
       if (slots.get(key)===slot) slots.delete(key);
       throw err;
     });
+  if (byTab) hold(slot.task);
   return slot.task;
+}
+
+// Leitura pedida por uma aba aberta: as adiantadas esperam ela terminar.
+function hold(task) {
+  if (asked.has(task)) return;
+  asked.add(task);
+  const done=()=>asked.delete(task);
+  task.then(done,done);
 }
 
 // As consultas que mais demoram para abrir uma aba, na ordem em que valem a pena.
@@ -65,14 +80,20 @@ const WARM = [
 /**
  * Adianta as leituras das abas logo depois da abertura, poucas por vez para não pesar em PC lento.
  * A aba mostra o que já foi lido e confere de novo com o Windows por trás.
+ * Enquanto uma aba espera uma leitura dela, a fila não começa nada novo.
  */
 export async function warmPanelReads(parallel = 2) {
   const run = ++warmRun;
   const pending = WARM.filter(([key]) => !slots.has(key));
   const next = async () => {
     while (pending.length && run === warmRun) {
+      if (asked.size) { await Promise.allSettled(asked); continue; }
       const [key, arg] = pending.shift();
-      if (!slots.has(key)) await panelRead(key, arg).catch(() => {});
+      if (slots.has(key)) continue;
+      warming = true;
+      const task = panelRead(key, arg);
+      warming = false;
+      await task.catch(() => {});
     }
   };
   await Promise.all(Array.from({ length: parallel }, next));

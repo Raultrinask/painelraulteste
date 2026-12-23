@@ -42,6 +42,22 @@ test("uma leitura adiantada que falha não atrapalha as outras e sair da conta i
   assert.equal(later.length,2);
 });
 
+test("enquanto uma aba espera uma leitura, a fila adiantada não começa outra",async()=>{
+  const calls=[],release={};
+  const m=await reads(key=>{calls.push(key);return new Promise(r=>{release[key]=()=>r({ok:true});});});
+  const tick=()=>new Promise(r=>setTimeout(r,2));
+  const mine=m.panelRead("hardware:info");
+  const warm=m.warmPanelReads();
+  await tick();
+  assert.deepEqual(calls,["hardware:info"]);
+  release["hardware:info"]();
+  await mine; await tick();
+  assert.equal(calls.length,3);
+  while (Object.keys(release).length) { for (const k of Object.keys(release)) {release[k]();delete release[k];} await tick(); }
+  await warm;
+  assert.ok(calls.includes("software:scan"));
+});
+
 test("a lista de programas não espera pelos discos",()=>{
   const page=read("src/pages/ProgramUninstaller.jsx");
   assert.doesNotMatch(page,/Promise\.all\(/);
