@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        c: [todos, todos-2, painel]
+        c: [painel, painel-2]
     steps:
       - uses: actions/checkout@v4
       - shell: powershell

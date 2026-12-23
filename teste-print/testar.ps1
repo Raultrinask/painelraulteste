@@ -1,4 +1,4 @@
-param([string]$Cenario='base')
+param([string]$Cenario='base'); $Cenario=$Cenario -replace '-2$',''
 $ErrorActionPreference='Continue';$ProgressPreference='SilentlyContinue'
 New-Item saida -ItemType Directory -Force | Out-Null
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -62,7 +62,7 @@ $b=New-Object Windows.Forms.Button; $b.Dock='Fill'; $b.Text='ALVO'; $b.Add_Mouse
 function Espera($ms){$w=[Diagnostics.Stopwatch]::StartNew(); while($w.ElapsedMilliseconds -lt $ms){[Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15}}
 function Clique($x,$y){[U]::SetCursorPos($x,$y)|Out-Null; Espera 80; [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Espera 60; [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Espera 150}
 function Tecla($k){[U]::keybd_event($k,0,0,[UIntPtr]::Zero); Espera 40; [U]::keybd_event($k,0,2,[UIntPtr]::Zero)}
-foreach($i in 1..5){Espera 1200; $a=$script:cliques; Clique 500 600; if($script:cliques -gt $a){break}; Tecla 0x1B; $f.Activate()} "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
+foreach($i in 1..5){Espera 1200; $a=$script:cliques; Clique 500 600; if($script:cliques -gt $a){break}; if([U]::At(500,600) -like 'StartMenu*'){Tecla 0x5B}else{Tecla 0x1B}; Espera 800; $f.Activate()} "clique antes de tudo: $($script:cliques-$a) sob=$([U]::At(500,600))"
 if($script:cliques -eq $a){Foto 'preparo'; "PREPARO FALHOU"; "FIM"; exit 0}
 [U]::Combo(); foreach($i in 1..60){Espera 500; if([U]::At(500,360) -like '*Shell_SystemDialog*'){break}}; Espera 800; "primeira: $([U]::At(500,360))"
 if([U]::At(500,360) -like '*Shell_SystemDialog*'){Clique 386 429; Espera 2500; "apos permitir: $([U]::At(500,360))"}
