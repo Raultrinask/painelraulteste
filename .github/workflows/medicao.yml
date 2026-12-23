@@ -1,6 +1,7 @@
 name: Medicao temporaria
 on:
-  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-1ip46x]
 permissions:
   contents: read
 jobs:
