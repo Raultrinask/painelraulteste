@@ -93,10 +93,10 @@ test("memória, pressão, histórico limitado e crescimento sustentado",async()=
   assert.equal(recordSample(points,{at:430000}).length,1);
 });
 
-test("menu com 19 ferramentas, busca, ocultação, favoritos e ordem",async()=>{
+test("menu com 20 ferramentas, busca, ocultação, favoritos e ordem",async()=>{
   const { normalizeMenu, visibleMenu, reorder }=await import("../src/config/menu.mjs");
   const prefs=normalizeMenu();
-  assert.equal(prefs.order.length,19);
+  assert.equal(prefs.order.length,20);
   const [main,apps]=visibleMenu(prefs);
   assert.deepEqual(main.items.map(i=>i.label),["Início","FPS Boost","Limpeza","Memória RAM","Rede e Ping"]);
   const changed=normalizeMenu({hidden:["/","/memoria","bad"], pinned:[apps.items[0].path]});

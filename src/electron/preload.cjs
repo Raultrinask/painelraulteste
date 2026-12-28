@@ -238,6 +238,14 @@ const validInvokeChannels = new Set([
   "panel-update:download",
   "panel-update:cancel",
   "panel-update:install",
+
+  // OBS leve (apoiadores)
+  "obs:status",
+  "obs:install",
+  "obs:configure",
+  "obs:launch",
+  "obs:remove",
+  "obs:cancel",
 ]);
 
 const validEventChannels = new Set([
@@ -256,6 +264,7 @@ const validEventChannels = new Set([
   "components:progress",
   "auth:state-changed",
   "panel-update:progress",
+  "obs:progress",
 ]);
 
 const safeInvoke = (channel, ...args) => {

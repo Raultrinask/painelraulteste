@@ -117,6 +117,8 @@ const ENTITLEMENT_CATALOG = {
   "benchmark.basic": { name: "Benchmark Básico de Framerate", category: "benchmark", isVip: false },
   "benchmark.history": { name: "Histórico Comparativo de Benchmarks", category: "benchmark", isVip: true, benefit: "Comparação de 1% low e frametime entre sessões de jogo." },
   "benchmark.comparisons": { name: "Comparações Avançadas e Exportação", category: "benchmark", isVip: true, benefit: "Geração de relatórios em CSV e gráficos de dispersão." },
+
+  "obs.light_setup": { name: "OBS leve já configurado", category: "obs", isVip: true, benefit: "Download do OBS oficial já configurado para a placa de vídeo e o monitor do PC." },
 };
 
 function getBaseUserDataDir(app) {

@@ -2,14 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Activity, AppWindow, Broom, ChevronDown, CloudDownload, Cpu, Database, Gamepad2, HardDrive, Layers,
-  PackageCheck, ShieldCheck, Sliders, Star, Timer, Wifi, Wrench, Zap,
+  PackageCheck, ShieldCheck, Sliders, Star, Timer, Video, Wifi, Wrench, Zap,
 } from "lucide-react";
 import { visibleMenu } from "../config/menu.mjs";
 import { useMenu } from "../store/menuStore.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import { prefetchRoute } from "../lib/routeLoaders.js";
 
-const ICONS = { Activity, AppWindow, Broom, CloudDownload, Cpu, Database, Gamepad2, HardDrive, Layers, PackageCheck, ShieldCheck, Sliders, Timer, Wifi, Wrench, Zap };
+const ICONS = { Activity, AppWindow, Broom, CloudDownload, Cpu, Database, Gamepad2, HardDrive, Layers, PackageCheck, ShieldCheck, Sliders, Timer, Video, Wifi, Wrench, Zap };
 const SHORT = { main: "Otimizar", games: "Jogos", apps: "Programas", hardware: "Sistema" };
 
 /** Menu do painel, no topo da janela. Respeita a ordem, os favoritos e os itens ocultos das Configurações. */
