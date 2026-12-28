@@ -10,8 +10,8 @@ export default function StartupManager(){
     work(true);tell("");ask(null);
     try {
       if(item) {
-        const res=await window.api.invoke("apps:toggleTweak",{appId:item.id,tweakId:"startup",enable:!item.backup});
-        tell(res?.ok?(item.backup?"Inicialização restaurada.":"Entrada pausada para o próximo login."):res?.error||"Falha ao salvar.");
+        const res=await window.api.invoke("apps:toggleTweak",{appId:item.id,tweakId:"startup",enable:item.enabled});
+        tell(res?.ok?(item.enabled?"Entrada pausada para o próximo login.":"Inicialização restaurada."):res?.error||"Falha ao salvar.");
       }
       const next=await window.api.invoke("memory:startup-list");
       if(!next?.ok)throw Error();
@@ -24,12 +24,11 @@ export default function StartupManager(){
     <p className="my-2 text-xs leading-5 text-slate-400">Entradas do usuário reconhecidas pelo painel. A pausa guarda uma cópia e só afeta o próximo login.</p>
     {items?.map(item=><div key={item.id} className="flex items-center justify-between gap-2 border-b border-white/5 py-2 text-xs">
       <span>{item.name}</span>
-      {item.conflict?<span className="text-amber-200">Revise no Windows</span>:
-        <button className="text-violet-200 underline" disabled={busy} onClick={()=>ask(item)}>{item.backup?"Restaurar":"Pausar"}</button>}
+      <button className="text-violet-200 underline" disabled={busy} onClick={()=>ask(item)}>{item.enabled?"Pausar":"Restaurar"}</button>
     </div>)}
     {items?.length===0 && <p className="my-2 text-xs">Nenhuma entrada compatível localizada.</p>}
     {pending && <div className="my-2 rounded-xl bg-black/25 p-3 text-xs">
-      <p>{pending.backup?"Restaurar":"Pausar"} a inicialização de {pending.name}?</p>
+      <p>{pending.enabled?"Pausar":"Restaurar"} a inicialização de {pending.name}?</p>
       <button className="btn-ghost mt-2 mr-2" onClick={()=>load(pending)}>Confirmar</button>
       <button onClick={()=>ask(null)}>Cancelar</button>
     </div>}

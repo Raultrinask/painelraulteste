@@ -41,6 +41,7 @@ const NODE_TEST_SUITES = [
   "tests/dashboard790.test.cjs",
   "tests/obs7120.test.cjs",
   "tests/diagnostico7111.test.cjs",
+  "tests/apps7121.test.cjs",
 ];
 
 const STANDALONE_TESTS = [

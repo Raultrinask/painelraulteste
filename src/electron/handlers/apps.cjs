@@ -16,16 +16,32 @@ const { createConcurrencyLimiter } = require("./_runner.cjs");
 const fsLimit = createConcurrencyLimiter(8);
 const REG_EXEC_OPTS = { windowsHide: true, timeout: 10_000 };
 
-function resolveObsExePath() {
-  const candidates = [
-    path.join(PROGRAM_FILES, "obs-studio", "bin", "64bit", "obs64.exe"),
-    path.join(PROGRAM_FILES_X86, "obs-studio", "bin", "64bit", "obs64.exe"),
-  ];
-  return candidates.find((p) => fs.existsSync(p)) || null;
-}
+const REG_EXE = process.env.SystemRoot ? path.join(process.env.SystemRoot, "System32", "reg.exe") : "reg.exe";
 
 async function regExec(args) {
-  return execFileAsync("reg.exe", args, REG_EXEC_OPTS);
+  return execFileAsync(REG_EXE, args, REG_EXEC_OPTS);
+}
+
+// O OBS pode estar em outro disco ou ter vindo pela Steam: o instalador grava a pasta no registro.
+async function resolveObsExePath() {
+  const exeIn = (dir) => path.join(dir, "bin", "64bit", "obs64.exe");
+  const standard = [PROGRAM_FILES, PROGRAM_FILES_X86].map((dir) => exeIn(path.join(dir, "obs-studio")));
+  const found = standard.find((p) => fs.existsSync(p));
+  if (found) return found;
+  const uninstall = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+  const sources = [
+    ["HKLM\\SOFTWARE\\OBS Studio", "/ve"],
+    ["HKLM\\SOFTWARE\\WOW6432Node\\OBS Studio", "/ve"],
+    [`HKLM\\${uninstall}\\Steam App 1905180`, "/v", "InstallLocation"]
+  ];
+  for (const [key, ...value] of sources) {
+    try {
+      const { stdout } = await regExec(["query", key, ...value]);
+      const dir = stdout.match(/REG_SZ\s+(.+)/)?.[1].trim();
+      if (dir && fs.existsSync(exeIn(dir))) return exeIn(dir);
+    } catch (_) {}
+  }
+  return null;
 }
 
 const LOCAL_APPDATA = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
@@ -91,47 +107,38 @@ function saveAppsState(state, targetFile = APPS_STATE_FILE) {
   }
 }
 
-// Leitura rápida do registro Windows de inicialização (HKCU Run)
-async function getStartupRunEntries(strict=false) {
-  if (strict) {
-    const {getPowerShellPath}=require("./_powershell.cjs");
-    const cmd=String.raw`
-      $ErrorActionPreference='Stop'
-      [Console]::OutputEncoding=[Text.Encoding]::UTF8
-      $k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
-      $list=@(if($k) {
-        try {
-          foreach($n in $k.GetValueNames()) {
-            $type=switch($k.GetValueKind($n).ToString()){ 'String' {'REG_SZ'} 'ExpandString' {'REG_EXPAND_SZ'} default {'unknown'} }
-            [pscustomobject]@{name=$n;type=$type;value=$k.GetValue($n,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)}
-          }
-        } finally {$k.Dispose()}
-      })
-      ConvertTo-Json -InputObject $list -Compress
-    `;
-    try {
-      const {stdout}=await execFileAsync(getPowerShellPath(),["-NoProfile","-NonInteractive","-Command",cmd],REG_EXEC_OPTS);
-      return Object.fromEntries(JSON.parse(stdout.trim()).map(e=>[e.name,{type:e.type,value:e.value}]));
-    } catch {throw Error("Não foi possível confirmar as entradas de inicialização do usuário.");}
+const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+// Arquivo do "reg export": UTF-16, então acentos e aspas chegam intactos.
+function parseRunExport(text) {
+  const entries = {};
+  const plain = (v) => v.replace(/\\(["\\])/g, "$1");
+  const line = /^"((?:\\.|[^"\\])*)"=(?:"((?:\\.|[^"\\])*)"|(\w+(?:\(\w+\))?):((?:[^\r\n\\]|\\\r?\n)*))/gm;
+  for (const [, name, value, kind, data] of text.matchAll(line)) {
+    if (value !== undefined) entries[plain(name)] = { type: "REG_SZ", value: plain(value) };
+    else if (kind === "hex(2)") {
+      const bytes = Buffer.from(data.replace(/[^0-9a-f]/gi, ""), "hex");
+      entries[plain(name)] = { type: "REG_EXPAND_SZ", value: bytes.toString("utf16le").replace(/\0+$/, "") };
+    } else entries[plain(name)] = { type: "unknown", value: "" };
   }
+  return entries;
+}
+
+// Leitura do registro de inicialização (HKCU Run). No modo estrito, falha em vez de supor que está vazio.
+async function getStartupRunEntries(strict = false) {
+  const file = path.join(os.tmpdir(), `raul-run-${require("crypto").randomUUID()}.reg`);
   try {
-    const { stdout } = await regExec([
-      "query",
-      "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-    ]);
-    const entries = {};
-    const lines = stdout.split(/\r?\n/);
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("HKEY_")) continue;
-      const match = trimmed.match(/^(\S.*?)\s+(REG_\w+)\s+(.*)$/);
-      if (match) {
-        entries[match[1]] = { type: match[2], value: match[3] };
-      }
-    }
-    return entries;
+    await regExec(["export", RUN_KEY, file, "/y"]);
+    return parseRunExport(await fs.promises.readFile(file, "utf16le"));
   } catch (_) {
-    return {};
+    if (!strict) return {};
+    // Sem a chave Run não há nada iniciando: só é erro se o registro não responder.
+    const parent = path.win32.dirname(RUN_KEY);
+    const keys = await regExec(["query", parent]).then((r) => r.stdout, () => null);
+    if (keys && !keys.split(/\r?\n/).some((l) => /\\Run$/i.test(l.trim()))) return {};
+    throw Error("Não foi possível ler as entradas de inicialização do Windows. Tente de novo.");
+  } finally {
+    await fs.promises.unlink(file).catch(() => {});
   }
 }
 
@@ -744,10 +751,7 @@ const APP_DEFINITIONS = [
     category: "Mídia & Streaming",
     description: "Prioriza a renderização de streaming/gravação e remove arquivos de log e dumps antigos.",
     featureTags: ["GPU Dedicada", "Logs", "Crash Dumps"],
-    detect: () => [
-      path.join(PROGRAM_FILES, "obs-studio"),
-      path.join(ROAMING_APPDATA, "obs-studio")
-    ].some((p) => fs.existsSync(p)),
+    detect: resolveObsExePath,
     getCachePaths: () => [
       path.join(ROAMING_APPDATA, "obs-studio", "logs"),
       path.join(ROAMING_APPDATA, "obs-studio", "crashes")
@@ -967,20 +971,9 @@ async function buildAppsList(forceRefresh = false) {
     totalCacheBytes += appCacheBytes;
 
     // Verifica inicialização ativa no Run
-    let hasStartup = false;
-    let matchingStartupKey = null;
-    let matchingStartupVal = null;
-
-    if (def.startupPatterns && def.startupPatterns.length > 0) {
-      for (const [keyName, entry] of Object.entries(startupEntries)) {
-        if (def.startupPatterns.some((pattern) => pattern.test(keyName))) {
-          hasStartup = true;
-          matchingStartupKey = keyName;
-          matchingStartupVal = entry.value;
-          break;
-        }
-      }
-    }
+    const [startup] = startupPolicy.active(def, startupEntries);
+    const hasStartup = Boolean(startup);
+    const hasStartupBackup = startupPolicy.saved(def, state).length > 0;
 
     // Avalia cada tweak individualmente
     const appStateTweaks = state.tweaks[def.id] || {};
@@ -1003,7 +996,9 @@ async function buildAppsList(forceRefresh = false) {
 
       return {
         ...tweak,
-        active: isActive
+        active: isActive,
+        // Nada para pausar nem para devolver: o app já não abre com o Windows.
+        locked: tweak.id === "startup" && !hasStartup && !hasStartupBackup
       };
     });
 
@@ -1035,8 +1030,9 @@ async function buildAppsList(forceRefresh = false) {
       cacheBytes: appCacheBytes,
       cacheFormatted: `${formatBytes(appCacheBytes)} em cache`,
       hasStartup,
-      startupKey: matchingStartupKey,
-      startupVal: matchingStartupVal,
+      canRevert: hasStartupBackup || reversibleTweaks.some((t) => t.id !== "startup" && t.active),
+      startupKey: startup?.keyName || null,
+      startupVal: startup?.value || null,
       tweaks: evaluatedTweaks
     };
   });
@@ -1069,6 +1065,90 @@ async function buildAppsList(forceRefresh = false) {
   return response;
 }
 
+const GRAPHICS_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers";
+const GPU_PREF_KEY = "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences";
+const POLICY_KEYS = {
+  chrome: "HKCU\\Software\\Policies\\Google\\Chrome",
+  edge: "HKCU\\Software\\Policies\\Microsoft\\Edge",
+  brave: "HKCU\\Software\\Policies\\BraveSoftware\\Brave"
+};
+const POLICY_VALUES = { background: "BackgroundModeEnabled", startup_boost: "StartupBoostEnabled" };
+
+async function regSet(key, name, type, value) {
+  try {
+    await regExec(["add", key, "/v", name, "/t", type, "/d", value, "/f"]);
+  } catch (err) {
+    console.error("[Apps] reg add:", err?.stderr || err?.message);
+    throw Error("O Windows recusou a alteração no registro. Abra o painel como administrador e tente de novo.");
+  }
+}
+
+// Apagar um valor que já não existe também é sucesso.
+async function regUnset(key, name) {
+  try {
+    await regExec(["delete", key, "/v", name, "/f"]);
+  } catch (_) {
+    if (await regExec(["query", key, "/v", name]).then(() => true, () => false))
+      throw Error("O Windows não deixou desfazer o ajuste no registro. Abra o painel como administrador e tente de novo.");
+  }
+}
+
+// Aplica ou desfaz um ajuste e atualiza o estado em memória. Lança erro com texto para o usuário.
+async function applyTweak(def, state, tweakId, enable) {
+  const tweaks = (state.tweaks[def.id] ||= {});
+  const backup = (state.backups[def.id] ||= {});
+  if (tweakId === "startup") {
+    const changed = await startupPolicy.update(def, state, enable, startupIO);
+    if (!changed && !enable) throw Error(`O painel não tem uma inicialização do ${def.name} guardada. Ative nas opções do próprio programa.`);
+  } else if (POLICY_VALUES[tweakId] && POLICY_KEYS[def.id]) {
+    if (enable) await regSet(POLICY_KEYS[def.id], POLICY_VALUES[tweakId], "REG_DWORD", "0");
+    else await regUnset(POLICY_KEYS[def.id], POLICY_VALUES[tweakId]);
+  } else if (tweakId === "hags") {
+    if (enable) {
+      // null = o valor não existia e deve sumir de novo ao reverter.
+      if (!tweaks.hags && backup.hags === undefined) backup.hags = await getRegistryDword(GRAPHICS_KEY, "HwSchMode");
+      await regSet(GRAPHICS_KEY, "HwSchMode", "REG_DWORD", "2");
+    } else {
+      if (backup.hags == null) await regUnset(GRAPHICS_KEY, "HwSchMode");
+      else await regSet(GRAPHICS_KEY, "HwSchMode", "REG_DWORD", String(backup.hags));
+      delete backup.hags;
+    }
+  } else if (tweakId === "gpu_perf") {
+    if (enable) {
+      const obsPath = await resolveObsExePath();
+      if (!obsPath) throw Error("O OBS não foi encontrado neste PC. Atualize a lista de aplicativos.");
+      await regSet(GPU_PREF_KEY, obsPath, "REG_SZ", "GpuPreference=2;");
+      backup.obsExePath = obsPath;
+    } else {
+      const obsPath = backup.obsExePath || await resolveObsExePath();
+      if (obsPath) await regUnset(GPU_PREF_KEY, obsPath);
+      await regUnset(GPU_PREF_KEY, "obs64.exe");
+      delete backup.obsExePath;
+    }
+  } else {
+    throw Error("Ajuste não disponível para este aplicativo.");
+  }
+  tweaks[tweakId] = enable;
+}
+
+const reversibleOf = (def) => (def.tweaks || []).filter((t) => t.reversible).map((t) => t.id);
+
+// Um ajuste que falha não impede os outros; o que deu certo fica salvo.
+async function applyMany(def, state, ids, enable) {
+  const errors = [];
+  for (const id of ids) {
+    try {
+      await applyTweak(def, state, id, enable);
+    } catch (err) {
+      errors.push(err.message);
+    }
+  }
+  state.optimized[def.id] = reversibleOf(def).every((id) => state.tweaks[def.id]?.[id]);
+  saveAppsState(state);
+  appsListCache = null;
+  return errors.length ? `${def.name}: ${[...new Set(errors)].join(" ")}` : null;
+}
+
 // Aplicação de ajuste individual
 function toggleAppTweak(appId, tweakId, enable) {
   return withAppsLock(() => toggleAppTweakUnsafe(appId, tweakId, enable));
@@ -1077,108 +1157,8 @@ function toggleAppTweak(appId, tweakId, enable) {
 async function toggleAppTweakUnsafe(appId, tweakId, enable) {
   const def = APP_DEFINITIONS.find((a) => a.id === appId);
   if (!def) return { ok: false, error: "Aplicativo não suportado." };
-
-  const state = loadAppsState();
-  if (!state.tweaks[appId]) state.tweaks[appId] = {};
-  if (!state.backups[appId]) state.backups[appId] = {};
-
-  if (tweakId === "startup") {
-    try {
-      if(!await startupPolicy.update(def,state,enable,startupIO))return {ok:false,error:"Sem entrada ou backup. Atualize a lista."};
-    } catch(e) { return {ok:false,error:e.message}; }
-    state.tweaks[appId].startup = enable;
-  } else if (tweakId === "background") {
-    try {
-      if (def.id === "chrome") {
-        await regExec(
-          enable
-            ? ["add", "HKCU\\Software\\Policies\\Google\\Chrome", "/v", "BackgroundModeEnabled", "/t", "REG_DWORD", "/d", "0", "/f"]
-            : ["delete", "HKCU\\Software\\Policies\\Google\\Chrome", "/v", "BackgroundModeEnabled", "/f"]
-        );
-      } else if (def.id === "edge") {
-        await regExec(
-          enable
-            ? ["add", "HKCU\\Software\\Policies\\Microsoft\\Edge", "/v", "BackgroundModeEnabled", "/t", "REG_DWORD", "/d", "0", "/f"]
-            : ["delete", "HKCU\\Software\\Policies\\Microsoft\\Edge", "/v", "BackgroundModeEnabled", "/f"]
-        );
-      } else if (def.id === "brave") {
-        await regExec(
-          enable
-            ? ["add", "HKCU\\Software\\Policies\\BraveSoftware\\Brave", "/v", "BackgroundModeEnabled", "/t", "REG_DWORD", "/d", "0", "/f"]
-            : ["delete", "HKCU\\Software\\Policies\\BraveSoftware\\Brave", "/v", "BackgroundModeEnabled", "/f"]
-        );
-      }
-      state.tweaks[appId].background = enable;
-    } catch (err) {
-      if (enable) return { ok: false, error: `Falha ao alterar registro de segundo plano: ${err?.message || err}` };
-      state.tweaks[appId].background = false;
-    }
-  } else if (tweakId === "startup_boost") {
-    try {
-      if (def.id === "edge") {
-        await regExec(
-          enable
-            ? ["add", "HKCU\\Software\\Policies\\Microsoft\\Edge", "/v", "StartupBoostEnabled", "/t", "REG_DWORD", "/d", "0", "/f"]
-            : ["delete", "HKCU\\Software\\Policies\\Microsoft\\Edge", "/v", "StartupBoostEnabled", "/f"]
-        );
-      }
-      state.tweaks[appId].startup_boost = enable;
-    } catch (err) {
-      if (enable) return { ok: false, error: `Falha ao alterar Startup Boost: ${err?.message || err}` };
-      state.tweaks[appId].startup_boost = false;
-    }
-  } else if (tweakId === "hags") {
-    try {
-      const prevHags = await getRegistryDword("HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "HwSchMode");
-      if (enable && prevHags !== null && state.backups[appId].hags === undefined) {
-        state.backups[appId].hags = prevHags;
-      }
-      const targetVal = enable ? "2" : String(state.backups[appId].hags ?? 1);
-      await regExec([
-        "add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
-        "/v", "HwSchMode", "/t", "REG_DWORD", "/d", targetVal, "/f"
-      ]);
-      state.tweaks[appId].hags = enable;
-    } catch (err) {
-      return { ok: false, error: `Falha ao alterar HAGS (verifique privilégios de Administrador): ${err?.message || err}` };
-    }
-  } else if (tweakId === "gpu_perf") {
-    const obsPath = state.backups[appId]?.obsExePath || resolveObsExePath();
-    if (!obsPath) {
-      return { ok: false, error: "Executável obs64.exe não encontrado na instalação padrão." };
-    }
-    try {
-      if (enable) {
-        state.backups[appId].obsExePath = obsPath;
-        await regExec([
-          "add", "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences",
-          "/v", obsPath, "/t", "REG_SZ", "/d", "GpuPreference=2;", "/f"
-        ]);
-      } else {
-        await regExec([
-          "delete", "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences",
-          "/v", obsPath, "/f"
-        ]).catch(() => {});
-        await regExec([
-          "delete", "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences",
-          "/v", "obs64.exe", "/f"
-        ]).catch(() => {});
-      }
-      state.tweaks[appId].gpu_perf = enable;
-    } catch (err) {
-      return { ok: false, error: `Falha ao configurar preferência de GPU para o OBS: ${err?.message || err}` };
-    }
-  }
-
-  // Atualiza se o app como um todo é considerado otimizado
-  const reversibleTweaks = (def.tweaks || []).filter((t) => t.reversible);
-  const allReversible = reversibleTweaks.every((t) => state.tweaks[appId]?.[t.id]);
-  state.optimized[appId] = allReversible;
-
-  saveAppsState(state);
-  appsListCache = null;
-
-  return { ok: true, message: `Ajuste '${tweakId}' atualizado com sucesso para ${def.name}.` };
+  const error = await applyMany(def, loadAppsState(), [tweakId], enable);
+  return error ? { ok: false, error } : { ok: true, message: `Ajuste atualizado para ${def.name}.` };
 }
 
 // Otimiza todos os tweaks de um aplicativo
@@ -1190,68 +1170,10 @@ async function optimizeAppUnsafe(appId) {
   const def = APP_DEFINITIONS.find((a) => a.id === appId);
   if (!def) return { ok: false, error: "Aplicativo não suportado." };
 
-  const state = loadAppsState();
-  if (!state.tweaks[appId]) state.tweaks[appId] = {};
-  if (!state.backups[appId]) state.backups[appId] = {};
-
-  // 1. Remove chaves de inicialização correspondentes (acumulando múltiplas entradas)
-  if (def.startupPatterns && def.startupPatterns.length > 0) {
-    if (await startupPolicy.update(def,state,true,startupIO)) state.tweaks[appId].startup=true;
-  }
-
-  // 2. Tweaks específicos de registro
-  try {
-    if (def.id === "chrome") {
-      await regExec([
-        "add", "HKCU\\Software\\Policies\\Google\\Chrome",
-        "/v", "BackgroundModeEnabled", "/t", "REG_DWORD", "/d", "0", "/f"
-      ]);
-      state.tweaks[appId].background = true;
-    } else if (def.id === "edge") {
-      await regExec([
-        "add", "HKCU\\Software\\Policies\\Microsoft\\Edge",
-        "/v", "StartupBoostEnabled", "/t", "REG_DWORD", "/d", "0", "/f"
-      ]);
-      await regExec([
-        "add", "HKCU\\Software\\Policies\\Microsoft\\Edge",
-        "/v", "BackgroundModeEnabled", "/t", "REG_DWORD", "/d", "0", "/f"
-      ]);
-      state.tweaks[appId].startup_boost = true;
-      state.tweaks[appId].background = true;
-    } else if (def.id === "brave") {
-      await regExec([
-        "add", "HKCU\\Software\\Policies\\BraveSoftware\\Brave",
-        "/v", "BackgroundModeEnabled", "/t", "REG_DWORD", "/d", "0", "/f"
-      ]);
-      state.tweaks[appId].background = true;
-    } else if (def.id === "nvidia") {
-      const prevHags = await getRegistryDword("HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", "HwSchMode");
-      if (prevHags !== null && state.backups[appId].hags === undefined) {
-        state.backups[appId].hags = prevHags;
-      }
-      await regExec([
-        "add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
-        "/v", "HwSchMode", "/t", "REG_DWORD", "/d", "2", "/f"
-      ]);
-      state.tweaks[appId].hags = true;
-    } else if (def.id === "obs") {
-      const obsPath = resolveObsExePath();
-      if (!obsPath) {
-        return { ok: false, error: "Executável obs64.exe não encontrado na instalação padrão." };
-      }
-      state.backups[appId].obsExePath = obsPath;
-      await regExec([
-        "add", "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences",
-        "/v", obsPath, "/t", "REG_SZ", "/d", "GpuPreference=2;", "/f"
-      ]);
-      state.tweaks[appId].gpu_perf = true;
-    }
-  } catch (err) {
-    return { ok: false, error: `Falha ao aplicar otimização para ${def.name}: ${err?.message || err}` };
-  }
-
-  state.optimized[def.id] = true;
-  saveAppsState(state);
+  // O Edge não mostra a chave de inicialização, mas a entrada dele também é pausada.
+  const ids = new Set([...(def.startupPatterns?.length ? ["startup"] : []), ...reversibleOf(def)]);
+  const error = await applyMany(def, loadAppsState(), ids, true);
+  if (error) return { ok: false, error };
 
   try {
     await recordChange({
@@ -1278,40 +1200,12 @@ async function revertAppUnsafe(appId) {
   if (!def) return { ok: false, error: "Aplicativo não suportado." };
 
   const state = loadAppsState();
+  const applied = reversibleOf(def).filter((id) => id !== "startup" && state.tweaks[appId]?.[id]);
+  if (startupPolicy.saved(def, state).length) applied.unshift("startup");
+  else if (state.tweaks[appId]) delete state.tweaks[appId].startup;
+  const error = await applyMany(def, state, applied, false);
+  if (error) return { ok: false, error };
 
-  // Restaura todas as chaves de inicialização se havia backup
-  if (state.backups && state.backups[appId]?.startup) {
-    await startupPolicy.update(def,state,false,startupIO);
-  }
-
-  // Reverte tweaks específicos
-  if (def.id === "chrome") {
-    await regExec(["delete", "HKCU\\Software\\Policies\\Google\\Chrome", "/v", "BackgroundModeEnabled", "/f"]).catch(() => {});
-  } else if (def.id === "edge") {
-    await regExec(["delete", "HKCU\\Software\\Policies\\Microsoft\\Edge", "/v", "StartupBoostEnabled", "/f"]).catch(() => {});
-    await regExec(["delete", "HKCU\\Software\\Policies\\Microsoft\\Edge", "/v", "BackgroundModeEnabled", "/f"]).catch(() => {});
-  } else if (def.id === "brave") {
-    await regExec(["delete", "HKCU\\Software\\Policies\\BraveSoftware\\Brave", "/v", "BackgroundModeEnabled", "/f"]).catch(() => {});
-  } else if (def.id === "nvidia") {
-    const prevHags = state.backups?.[appId]?.hags ?? 1;
-    await regExec([
-      "add", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers",
-      "/v", "HwSchMode", "/t", "REG_DWORD", "/d", String(prevHags), "/f"
-    ]).catch(() => {});
-    if (state.backups?.[appId]) delete state.backups[appId].hags;
-  } else if (def.id === "obs") {
-    const obsPath = state.backups?.[appId]?.obsExePath || resolveObsExePath();
-    if (obsPath) {
-      await regExec(["delete", "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences", "/v", obsPath, "/f"]).catch(() => {});
-    }
-    await regExec(["delete", "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences", "/v", "obs64.exe", "/f"]).catch(() => {});
-  }
-
-  state.tweaks[appId] = {};
-  state.optimized[appId] = false;
-  saveAppsState(state);
-
-  appsListCache = null;
   return { ok: true, message: `Configurações restauradas com sucesso para ${def.name}.` };
 }
 

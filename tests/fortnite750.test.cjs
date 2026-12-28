@@ -80,8 +80,10 @@ test("inicialização guarda o original antes da pausa e não sobrescreve uma al
   assert.equal(await policy.update(def,state,true,io),true);
   assert.equal(entries.App,undefined);
   entries.App={type:"REG_SZ",value:"outro"};
-  await assert.rejects(policy.update(def,state,false,io));
-  delete entries.App;
+  await policy.update(def,state,false,io);
+  assert.equal(entries.App.value,"outro");
+  entries.App={type:"REG_EXPAND_SZ",value:"%APPDATA%\\app.exe"};
+  await policy.update(def,state,true,io);
   await policy.update(def,state,false,io);
   assert.equal(entries.App.type,"REG_EXPAND_SZ");
   assert.equal(entries.Other.value,"x");
