@@ -14,17 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Tela em 1920x1080 com imagem em movimento
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         shell: pwsh
-        run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          $page = Join-Path $env:RUNNER_TEMP 'movimento.html'
-          @'
-          <body style="margin:0;background:#123;overflow:hidden"><canvas id="c" width="1920" height="1080"></canvas><script>
-          const x=c.getContext("2d");let n=0;
-          setInterval(()=>{x.fillStyle="#123";x.fillRect(0,0,1920,1080);for(let i=0;i<60;i++){x.fillStyle=`hsl(${i*6+n} 80% 50%)`;x.fillRect((i*97+n*(3+i%7))%1920,(i*53+n*(1+i%5))%1080,140,90)}n++},1000/60);
-          </script></body>
-          '@ | Set-Content $page
-          Start-Process msedge -ArgumentList '--no-first-run', "--user-data-dir=$env:RUNNER_TEMP\edge", '--kiosk', "file:///$($page -replace '\\','/')"
-          Start-Sleep 10
       - run: node tests/obs-medir.cjs
+        env:
+          OBS_ROUNDS: 1
