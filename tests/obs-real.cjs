@@ -5,6 +5,7 @@ const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
 const {spawn,execFileSync}=require("node:child_process");
+const {enableRemote,connect}=require("./obs-remote.cjs");
 const {createObs,EXE}=require("../src/electron/handlers/obsLight.cjs");
 
 const base=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP||os.tmpdir(),"João obs "));
@@ -13,24 +14,6 @@ const ps=args=>execFileSync("powershell.exe",["-NoProfile","-ExecutionPolicy","B
 const facts=async()=>({...JSON.parse(ps(["-File",path.resolve(__dirname,"../resources/scripts/obs-facts.ps1"),"-Root",root]).trim().split(/\r?\n/).pop()),
   threads:os.cpus().length,ramGb:os.totalmem()/1024**3});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-// Controle remoto do próprio OBS (obs-websocket), ligado só nesta prova.
-const connect=port=>new Promise((resolve,reject)=>{
-  const ws=new WebSocket(`ws://127.0.0.1:${port}`),pending=new Map();
-  ws.onerror=()=>reject(new Error("obs-websocket não respondeu"));
-  ws.onmessage=({data})=>{
-    const {op,d}=JSON.parse(data);
-    if (op===0) ws.send(JSON.stringify({op:1,d:{rpcVersion:1,eventSubscriptions:0}}));
-    if (op===2) resolve({
-      call:(requestType,requestData={})=>new Promise((ok,no)=>{
-        const requestId=String(pending.size);
-        pending.set(requestId,{ok,no});
-        ws.send(JSON.stringify({op:6,d:{requestType,requestId,requestData}}));
-      }),
-      close:()=>ws.close(),
-    });
-    if (op===7) d.requestStatus.result?pending.get(d.requestId).ok(d.responseData):pending.get(d.requestId).no(new Error(`${d.requestType}: ${d.requestStatus.comment}`));
-  };
-});
 
 (async()=>{
   const obs=createObs({root,allowed:()=>true,facts,fetcher:fetch,freeBytes:async()=>1e12,shortcut:async()=>false});
@@ -40,9 +23,7 @@ const connect=port=>new Promise((resolve,reject)=>{
   const ini=path.join(root,"config/obs-studio/basic/profiles/Raul_OBS/basic.ini");
   fs.mkdirSync(videos);
   fs.writeFileSync(ini,fs.readFileSync(ini,"utf8").replace("[SimpleOutput]",`[SimpleOutput]\nFilePath=${videos.replace(/\\/g,"\\\\")}`));
-  const remote=path.join(root,"config/obs-studio/plugin_config/obs-websocket");
-  fs.mkdirSync(remote,{recursive:true});
-  fs.writeFileSync(path.join(remote,"config.json"),JSON.stringify({first_load:false,server_enabled:true,server_port:4466,alerts_enabled:false,auth_required:false}));
+  enableRemote(root);
   const exe=path.join(root,EXE);
   const child=spawn(exe,["--startrecording","--scene","Tela","--disable-updater"],{cwd:path.dirname(exe),stdio:"ignore"});
   let exited=null;
@@ -56,7 +37,7 @@ const connect=port=>new Promise((resolve,reject)=>{
   // Encerrar o processo no meio perde o que ainda está na memória, então a gravação é parada como no botão do OBS.
   let recording,stats,saved,failure;
   try {
-    const remoteObs=await connect(4466);
+    const remoteObs=await connect();
     recording=await remoteObs.call("GetRecordStatus");
     stats=await remoteObs.call("GetStats");
     saved=(await remoteObs.call("StopRecord")).outputPath;
