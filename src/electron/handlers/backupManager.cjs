@@ -169,6 +169,13 @@ function calculateBufferSha256(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
+// A mensagem do execFile traz o script inteiro; mostra só o motivo.
+function describeCommandError(err) {
+  if (err?.killed) return "o Windows demorou demais para responder";
+  const line = String(err?.stderr || "").split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+  return (line || (err?.cmd ? "comando do Windows falhou" : err?.message) || String(err)).slice(0, 300);
+}
+
 async function runPowerShellJson(script, env, runner = execFileAsync) {
   const executable = getPowerShellPath();
   if (!path.isAbsolute(executable)) {
@@ -178,10 +185,10 @@ async function runPowerShellJson(script, env, runner = execFileAsync) {
   const { stdout } = await runner(
     executable,
     ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-    { windowsHide: true, timeout: 30_000, env: {
+    { windowsHide: true, timeout: 45_000, env: {
       ...process.env, ...env, PSModulePath: path.join(path.dirname(executable), "Modules"),
     } }
-  );
+  ).catch((err) => { throw new Error(describeCommandError(err)); });
   const lastLine = String(stdout || "").trim().split(/\r?\n/).filter(Boolean).at(-1);
   if (!lastLine) throw new Error("O Windows não retornou o resultado criptográfico esperado.");
   return JSON.parse(lastLine);
@@ -516,7 +523,8 @@ async function createSystemRestorePoint(description = "Raul Otimizacao Backup In
         ? parsed.message
         : parsed.error || "Restauração do Sistema indisponível ou bloqueada no disco C:.",
     };
-  } catch (_) {
+  } catch (err) {
+    if (err?.killed) return { available: false, message: "O Windows demorou demais para responder." };
     return {
       available: false,
       message: "A Proteção do Sistema (Restauração do Windows) está desativada ou não tem suporte nesta edição.",
@@ -555,7 +563,7 @@ async function exportRegistryKeys(backupFolder, context = productionSecurityCont
         results.push({ name: item.name, ok: false, error: "Chave inexistente ou vazia" });
       }
     } catch (e) {
-      results.push({ name: item.name, ok: false, error: e?.message || "Falha ao exportar chave" });
+      results.push({ name: item.name, ok: false, error: describeCommandError(e) });
     }
   }
   return results;
@@ -576,12 +584,13 @@ async function snapshotServices(backupFolder, context = productionSecurityContex
     foreach ($n in $names) {
       $s = Get-Service -Name $n -ErrorAction SilentlyContinue
       if ($s) {
-        $wmi = Get-CimInstance Win32_Service -Filter "Name='$n'" -ErrorAction SilentlyContinue
+        # O registro responde mesmo com o WMI parado ou travado.
+        $start = (Get-ItemProperty -LiteralPath "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$n" -ErrorAction SilentlyContinue).Start
         $list += [PSCustomObject]@{
           name = $s.Name
           displayName = $s.DisplayName
           status = [string]$s.Status
-          startType = if ($wmi) { [string]$wmi.StartMode } else { "Unknown" }
+          startType = switch ($start) { 2 { "Auto" } 3 { "Manual" } 4 { "Disabled" } default { "Unknown" } }
         }
       }
     }
@@ -592,7 +601,7 @@ async function snapshotServices(backupFolder, context = productionSecurityContex
     const { stdout } = await context.execFileAsync(
       getPowerShellPath(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
-      { windowsHide: true, timeout: 15_000 }
+      { windowsHide: true, timeout: 30_000 }
     );
     const parsed = JSON.parse(String(stdout || "[]").trim());
     const arr = Array.isArray(parsed) ? parsed : [parsed];
@@ -601,7 +610,7 @@ async function snapshotServices(backupFolder, context = productionSecurityContex
     const sha256 = await calculateFileSha256(filePath);
     return { ok: true, path: filePath, count: arr.length, sha256 };
   } catch (e) {
-    return { ok: false, error: e?.message || String(e) };
+    return { ok: false, error: describeCommandError(e) };
   }
 }
 
@@ -627,7 +636,7 @@ async function snapshotPower(backupFolder, context = productionSecurityContext) 
     const sha256 = await calculateFileSha256(filePath);
     return { ok: true, path: filePath, guid: activeGuid, sha256 };
   } catch (e) {
-    return { ok: false, error: e?.message || String(e) };
+    return { ok: false, error: describeCommandError(e) };
   }
 }
 
@@ -636,20 +645,27 @@ async function snapshotNetwork(backupFolder, context = productionSecurityContext
   const psScript = `
     $ErrorActionPreference = 'SilentlyContinue'
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $confs = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue)
+    # .NET e registro: Get-NetIPConfiguration depende do WMI e falha junto com ele.
+    function Get-StaticDns([string]$stack, [string]$id) {
+      $key = Get-ItemProperty -LiteralPath "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$stack\\Parameters\\Interfaces\\$id" -ErrorAction SilentlyContinue
+      $value = if ($key.NameServer) { $key.NameServer } else { $key.ProfileNameServer }
+      @(([string]$value) -split '[,;\\s]+' | Where-Object { $_ })
+    }
     $list = @()
-    foreach ($c in $confs) {
-      if ($c.InterfaceAlias) {
-        $dnsV4 = @((Get-DnsClientServerAddress -InterfaceIndex $c.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses)
-        $dnsV6 = @((Get-DnsClientServerAddress -InterfaceIndex $c.InterfaceIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue).ServerAddresses)
-        $list += [PSCustomObject]@{
-          interfaceIndex = [int]$c.InterfaceIndex
-          alias = [string]$c.InterfaceAlias
-          ipv4 = if ($c.IPv4Address) { [string]$c.IPv4Address.IPAddress } else { "" }
-          gateway = if ($c.IPv4DefaultGateway) { [string]$c.IPv4DefaultGateway.NextHop } else { "" }
-          dnsV4 = @($dnsV4)
-          dnsV6 = @($dnsV6)
-        }
+    foreach ($nic in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+      if ("$($nic.NetworkInterfaceType)" -match 'Loopback|Tunnel|Ppp') { continue }
+      $ip = $nic.GetIPProperties()
+      $index = $null
+      try { $index = $ip.GetIPv4Properties().Index } catch { try { $index = $ip.GetIPv6Properties().Index } catch {} }
+      if (-not $index) { continue }
+      $list += [PSCustomObject]@{
+        interfaceIndex = [int]$index
+        alias = [string]$nic.Name
+        ipv4 = [string]($ip.UnicastAddresses | Where-Object { "$($_.Address.AddressFamily)" -eq 'InterNetwork' } | Select-Object -First 1).Address
+        gateway = [string]($ip.GatewayAddresses | Where-Object { "$($_.Address.AddressFamily)" -eq 'InterNetwork' } | Select-Object -First 1).Address
+        # Só DNS definido à mão. Lista vazia significa automático (DHCP).
+        dnsV4 = @(Get-StaticDns 'Tcpip' $nic.Id)
+        dnsV6 = @(Get-StaticDns 'Tcpip6' $nic.Id)
       }
     }
     ConvertTo-Json -InputObject @($list) -Depth 5 -Compress
@@ -659,7 +675,7 @@ async function snapshotNetwork(backupFolder, context = productionSecurityContext
     const { stdout } = await context.execFileAsync(
       getPowerShellPath(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
-      { windowsHide: true, timeout: 15_000 }
+      { windowsHide: true, timeout: 30_000 }
     );
     const parsed = JSON.parse(String(stdout || "[]").trim());
     const arr = Array.isArray(parsed) ? parsed : [parsed];
@@ -668,7 +684,7 @@ async function snapshotNetwork(backupFolder, context = productionSecurityContext
     const sha256 = await calculateFileSha256(filePath);
     return { ok: true, path: filePath, count: arr.length, sha256 };
   } catch (e) {
-    return { ok: false, error: e?.message || String(e) };
+    return { ok: false, error: describeCommandError(e) };
   }
 }
 
@@ -758,8 +774,14 @@ async function createFullBackup(options = {}, context = productionSecurityContex
       manifest.restorePoint = await createSystemRestorePoint(`Raul Otimizacao Baseline ${backupId}`, context);
     }
 
-    const complete = regResults.some((r) => r.ok) && servResult.count > 0 &&
-      netResult.count > 0 && UUID_REGEX.test(powerResult.guid || "");
+    const missing = [
+      [regResults.some((r) => r.ok), "registro", regResults[0]],
+      [servResult.count > 0, "serviços", servResult],
+      [UUID_REGEX.test(powerResult.guid || ""), "plano de energia", powerResult],
+      [netResult.count > 0, "rede", netResult],
+    ].filter(([done]) => !done)
+      .map(([, label, result]) => `${label} (${result?.error || "nenhum dado encontrado"})`);
+    const complete = missing.length === 0;
     manifest.status = complete ? "completed" : "incomplete";
     manifest.durationMs = Date.now() - startTime;
 
@@ -771,7 +793,9 @@ async function createFullBackup(options = {}, context = productionSecurityContex
       ? await verifyBackupIntegrity(workFolder, context)
       : { valid: false, authenticated: false, reason: signature.reason };
     let ok = complete && signature.ok && integrity.valid;
-    let error = ok ? undefined : "Backup incompleto ou com falha de integridade. Verifique as permissões e crie outro backup antes de alterar o sistema.";
+    let error = ok ? undefined
+      : !complete ? `Backup incompleto. Não foi possível ler: ${missing.join(", ")}. Tente de novo antes de alterar o sistema.`
+      : `O backup foi lido, mas não passou na verificação: ${integrity.reason || "arquivos alterados"}. Tente de novo antes de alterar o sistema.`;
     if (!ok && complete) {
       manifest.status = "incomplete";
       await fs.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");

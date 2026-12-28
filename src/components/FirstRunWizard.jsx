@@ -492,7 +492,7 @@ export default function FirstRunWizard({ onComplete, onClose, isFirstRun = false
                 </div>
               ) : diagnostic ? (
                 <div className="space-y-3">
-                  {diagnostic.partial && <div role="status" className="rounded-xl border border-amber-400/25 p-3 text-xs text-amber-200">
+                  {diagnostic.warning && <div role="status" className="rounded-xl border border-amber-400/25 p-3 text-xs text-amber-200">
                     {diagnostic.warning} <button type="button" className="underline" onClick={runDiagnostic}>Tentar novamente</button>
                   </div>}
                   <div className="grid grid-cols-2 gap-3 text-xs">
@@ -592,6 +592,11 @@ export default function FirstRunWizard({ onComplete, onClose, isFirstRun = false
                   <p className="text-[11px] text-[var(--text-secondary)]">
                     Backup ID: <strong className="text-[var(--text-primary)] font-mono">{backupResult.backupId}</strong>
                   </p>
+                  {backupResult.manifest?.restorePoint?.available === false && (
+                    <p className="text-[11px] text-amber-300">
+                      O ponto de restauração do Windows não foi criado: {backupResult.manifest.restorePoint.message}
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={handleOpenBackupFolder}
