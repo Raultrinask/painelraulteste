@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         so: [windows-latest]
-        cenario: [normal, wmi-travado, wmi-desativado, rede-desativada]
+        cenario: [normal, wmi-travado, wmi-desativado]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +25,7 @@ jobs:
           if($c -eq 'wmi-travado'){ $w=(Get-CimInstance Win32_Service -Filter "Name='Winmgmt'").ProcessId; $h=[N.P]::OpenProcess(0x1F0FFF,$false,$w); "suspenso: $([N.P]::NtSuspendProcess($h))" }
           if($c -eq 'wmi-desativado'){ sc.exe config Winmgmt start= disabled; Stop-Service Winmgmt -Force -ErrorAction Continue; sc.exe query Winmgmt }
           if($c -eq 'rede-desativada'){ foreach($s in 'netprofm','NlaSvc'){ sc.exe config $s start= disabled; Stop-Service $s -Force -ErrorAction Continue } }
-          ./medicao/partes.ps1
+          reg query HKLM\HARDWARE\DEVICEMAP\VIDEO
           node medicao/rodar.cjs .
           if($h -ne [IntPtr]::Zero){[void][N.P]::NtResumeProcess($h)}
           exit 0

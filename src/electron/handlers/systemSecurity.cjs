@@ -9,194 +9,199 @@ const execFileAsync = util.promisify(execFile);
 let cachedDiag = null;
 let lastDiagTime = 0;
 
+const GENERIC_NAME = "(?i)^(To be filled by O\\.E\\.M\\.|System manufacturer|Default string|Base Board|Base Board Product Name|System Product Name|None|N/A|Unknown)$";
+
+// Registro e .NET apenas. O WMI pode travar por minutos e derrubaria a leitura inteira.
+const BASIC_SCRIPT = `
+  $ErrorActionPreference = 'SilentlyContinue'
+  [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+  $nt = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'
+  $build = [int]$nt.CurrentBuildNumber
+  $product = [string]$nt.ProductName
+  # O registro do Windows 11 ainda diz "Windows 10".
+  if ($build -ge 22000) { $product = $product -replace '^Windows 10', 'Windows 11' }
+
+  $bios = Get-ItemProperty 'HKLM:\\HARDWARE\\DESCRIPTION\\System\\BIOS'
+  $v = @($bios.BaseBoardManufacturer, $bios.SystemManufacturer) | Where-Object { $_ -and ($_ -notmatch '${GENERIC_NAME}') }
+  $p = @($bios.BaseBoardProduct, $bios.SystemProductName, $bios.SystemFamily) | Where-Object { $_ -and ($_ -notmatch '${GENERIC_NAME}') }
+  $vendor = ([string](@($v)[0])).Trim()
+  $model = ([string](@($p)[0])).Trim()
+  $board = if ($vendor -and $model -and -not $model.ToLower().Contains($vendor.ToLower())) { "$vendor $model" } elseif ($model) { $model } else { $vendor }
+
+  # DEVICEMAP só lista as placas de vídeo presentes agora; a classe guarda também as antigas.
+  $map = Get-Item 'HKLM:\\HARDWARE\\DEVICEMAP\\VIDEO'
+  $gpuKeys = @($map.GetValueNames() | Where-Object { $_ -like '\\Device\\Video*' } | ForEach-Object {
+    'HKLM:\\' + ([string]$map.GetValue($_) -replace '(?i)^\\\\Registry\\\\Machine\\\\', '')
+  })
+  $gpus = @($gpuKeys | ForEach-Object { Get-ItemProperty -LiteralPath $_ } | Where-Object { $_.DriverDesc })
+  if (-not $gpus.Count) {
+    $gpus = @(Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' |
+      Where-Object PSChildName -match '^\\d{4}$' | ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } | Where-Object { $_.DriverDesc })
+  }
+  $gpu = $gpus | Sort-Object { [int64]$_.'HardwareInformation.qwMemorySize' } -Descending | Select-Object -First 1
+
+  $disks = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object {
+    [PSCustomObject]@{
+      letter = $_.Name.TrimEnd('\\')
+      freeGB = [math]::Round($_.TotalFreeSpace / 1GB, 1)
+      totalGB = [math]::Round($_.TotalSize / 1GB, 1)
+      fs = [string]$_.DriveFormat
+    }
+  })
+  $network = @([Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object {
+    "$($_.NetworkInterfaceType)" -match 'Ethernet|Wireless' -and $_.Description -notmatch '(?i)virtual|vpn|tap-|bluetooth'
+  } | ForEach-Object {
+    [PSCustomObject]@{
+      name = [string]$_.Name
+      status = if ("$($_.OperationalStatus)" -eq 'Up') { 'Up' } else { 'Disconnected' }
+      linkSpeed = if ($_.Speed -ge 1e9) { "$($_.Speed / 1e9) Gbps" } elseif ($_.Speed -gt 0) { "$([math]::Round($_.Speed / 1e6)) Mbps" } else { '0 bps' }
+    }
+  })
+
+  Add-Type -AssemblyName System.Windows.Forms
+  $power = [Windows.Forms.SystemInformation]::PowerStatus
+  $flags = [int]$power.BatteryChargeStatus
+  $hasBattery = $null -ne $power -and $flags -ne 255 -and ($flags -band 128) -eq 0
+
+  [PSCustomObject]@{
+    os = [PSCustomObject]@{
+      caption = if ($product) { "Microsoft $product" } else { '' }
+      build = [string]$nt.CurrentBuildNumber
+      arch = if ([Environment]::Is64BitOperatingSystem) { '64-bit' } else { '32-bit' }
+      version = "$([Environment]::OSVersion.Version.Major).$([Environment]::OSVersion.Version.Minor).$build"
+    }
+    motherboard = $board
+    cpu = [PSCustomObject]@{ name = [string](Get-ItemProperty 'HKLM:\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0').ProcessorNameString }
+    gpu = [PSCustomObject]@{ name = [string]$gpu.DriverDesc; driver = [string]$gpu.DriverVersion }
+    disks = $disks
+    secureBoot = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State').UEFISecureBootEnabled -eq 1
+    rebootPending = (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or
+      (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired')
+    wmiDisabled = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Winmgmt').Start -eq 4
+    power = [PSCustomObject]@{
+      isLaptop = $hasBattery
+      batteryPercent = if ($hasBattery -and $power.BatteryLifePercent -le 1) { [int]($power.BatteryLifePercent * 100) } else { $null }
+    }
+    network = $network
+  } | ConvertTo-Json -Depth 5 -Compress
+`;
+
+// Só o WMI sabe estes itens. Se ele não responder, o resto do diagnóstico continua válido.
+const HARDWARE_SCRIPT = `
+  $ErrorActionPreference = 'Stop'
+  $cpu = @(Get-CimInstance Win32_Processor)
+  $mem = @(Get-CimInstance Win32_PhysicalMemory)
+  $speeds = @($mem | ForEach-Object { [int]$_.ConfiguredClockSpeed } | Where-Object { $_ -gt 0 })
+  if ($speeds.Count -eq 0) { $speeds = @($mem | ForEach-Object { [int]$_.Speed } | Where-Object { $_ -gt 0 }) }
+  [PSCustomObject]@{
+    cores = [int]($cpu | Measure-Object NumberOfCores -Sum).Sum
+    totalGB = [math]::Round(($mem | Measure-Object Capacity -Sum).Sum / 1GB, 1)
+    speedMHz = [int]($speeds | Measure-Object -Average).Average
+    moduleCount = $mem.Count
+  } | ConvertTo-Json -Compress
+`;
+const PROTECTION_SCRIPT = `
+  $ErrorActionPreference = 'Stop'
+  $tpm = Get-Tpm
+  $bitlocker = if (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue) {
+    [bool](Get-BitLockerVolume | Where-Object { "$($_.ProtectionStatus)" -eq 'On' })
+  } else { $false }
+  [PSCustomObject]@{
+    tpmPresent = [bool]$tpm.TpmPresent
+    tpmEnabled = [bool]($tpm.TpmEnabled -or $tpm.TpmReady)
+    bitlockerActive = $bitlocker
+  } | ConvertTo-Json -Compress
+`;
+const BASIC_TIMEOUT_MS = 30_000;
+const WMI_TIMEOUT_MS = 12_000;
+
+async function readJson(script, timeout) {
+  const { stdout } = await execFileAsync(
+    getPowerShellPath(),
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+    { windowsHide: true, maxBuffer: 2 * 1024 * 1024, timeout }
+  );
+  return JSON.parse(String(stdout || "").replace(/^\uFEFF/, "").trim());
+}
+
+const totalRamGB = () => Math.round((os.totalmem() / 1024 / 1024 / 1024) * 10) / 10;
+
 async function getFullDiagnostic(force = false) {
   const now = Date.now();
   if (!force && cachedDiag && now - lastDiagTime < 15000) {
     return cachedDiag;
   }
 
-  const psScript = `
-    $ErrorActionPreference = 'SilentlyContinue'
-    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+  const [basicRead, hardware, protection, isAdmin] = await Promise.all([
+    readJson(BASIC_SCRIPT, BASIC_TIMEOUT_MS).then((data) => ({ data }), (error) => ({ error })),
+    readJson(HARDWARE_SCRIPT, WMI_TIMEOUT_MS).catch(() => null),
+    readJson(PROTECTION_SCRIPT, WMI_TIMEOUT_MS).catch(() => null),
+    checkIsAdmin().catch(() => false),
+  ]);
+  const basic = basicRead.data?.os?.build ? basicRead.data : null;
 
-    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
-    $genericRegex = '(?i)^(To be filled by O\\.E\\.M\\.|System manufacturer|Default string|Base Board|Base Board Product Name|System Product Name|None|N/A|Unknown)$'
-    $bb = Get-CimInstance Win32_BaseBoard -ErrorAction SilentlyContinue | Select-Object -First 1 Manufacturer, Product, Version
-    $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue | Select-Object -First 1 Manufacturer, Model, SystemFamily
-    $reg = Get-ItemProperty 'HKLM:\\HARDWARE\\DESCRIPTION\\System\\BIOS' -ErrorAction SilentlyContinue
-    $v = @($bb.Manufacturer, $reg.BaseBoardManufacturer, $cs.Manufacturer, $reg.SystemManufacturer) | Where-Object { $_ -and ($_ -notmatch $genericRegex) }
-    $p = @($bb.Product, $reg.BaseBoardProduct, $cs.Model, $reg.SystemProductName, $cs.SystemFamily, $bb.Version) | Where-Object { $_ -and ($_ -notmatch $genericRegex) }
-    $mbVendor = if ($v.Count -gt 0) { [string]$v[0].Trim() } else { "" }
-    $mbModel = if ($p.Count -gt 0) { [string]$p[0].Trim() } else { "" }
-
-    $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue
-    $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1
-    $mem = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue)
-    $disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" -ErrorAction SilentlyContinue)
-
-    $secBootVal = (Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State" -ErrorAction SilentlyContinue).UEFISecureBootEnabled
-    $secBootCmd = $false
-    try { $secBootCmd = [bool](Confirm-SecureBootUEFI -ErrorAction Stop) } catch { $secBootCmd = $false }
-    $secBoot = [bool]($secBootCmd -or ($secBootVal -eq 1))
-
-    $tpmCmd = Get-Tpm -ErrorAction SilentlyContinue
-    $tpmPnp = Get-CimInstance Win32_PnPEntity -Filter "PNPClass = 'SecurityDevices'" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(?i)Trusted Platform Module|TPM' } | Select-Object -First 1
-    $tpmPresent = [bool]($tpmCmd.TpmPresent -or $tpmPnp)
-    $tpmEnabled = if ($null -ne $tpmCmd) { [bool]($tpmCmd.TpmEnabled -or $tpmCmd.TpmReady) } else { $false }
-
-    $battery = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue
-    $rebootCbs = Test-Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending"
-    $rebootWu = Test-Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired"
-
-    $totalRamBytes = 0
-    foreach ($m in $mem) { $totalRamBytes += [int64]$m.Capacity }
-    $speeds = @($mem | ForEach-Object { [int]$_.ConfiguredClockSpeed } | Where-Object { $_ -gt 0 })
-    if ($speeds.Count -eq 0) { $speeds = @($mem | ForEach-Object { [int]$_.Speed } | Where-Object { $_ -gt 0 }) }
-    $ramSpeed = if ($speeds.Count -gt 0) { ($speeds | Measure-Object -Average).Average } else { 0 }
-
-    $diskList = @()
-    foreach ($d in $disks) {
-      $diskList += [PSCustomObject]@{
-        letter = [string]$d.DeviceID
-        freeGB = [math]::Round(($d.FreeSpace / 1GB), 1)
-        totalGB = [math]::Round(($d.Size / 1GB), 1)
-        fs = [string]$d.FileSystem
-      }
-    }
-
-    $bitlockerActive = $false
-    $bl = Get-BitLockerVolume -ErrorAction SilentlyContinue | Where-Object { $_.ProtectionStatus -eq 'On' }
-    if ($bl) { $bitlockerActive = $true }
-
-    $netAdapters = @()
-    $nets = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue)
-    foreach ($n in $nets) {
-      $netAdapters += [PSCustomObject]@{
-        name = [string]$n.Name
-        status = [string]$n.Status
-        linkSpeed = [string]$n.LinkSpeed
-      }
-    }
-
-    [PSCustomObject]@{
-      os = [PSCustomObject]@{
-        caption = [string]$os.Caption
-        build = [string]$os.BuildNumber
-        arch = [string]$os.OSArchitecture
-        version = [string]$os.Version
-      }
-      motherboard = if ($mbVendor -and $mbModel) {
-        if ($mbModel.ToLower().Contains($mbVendor.ToLower())) { $mbModel } else { "$mbVendor $mbModel" }
-      } elseif ($mbModel) { $mbModel } elseif ($mbVendor) { $mbVendor } else { "Não foi possível identificar a placa-mãe" }
-      cpu = [PSCustomObject]@{
-        name = [string]$cpu.Name
-        cores = [int]$cpu.NumberOfCores
-        threads = [int]$cpu.NumberOfLogicalProcessors
-      }
-      ram = [PSCustomObject]@{
-        totalGB = [math]::Round(($totalRamBytes / 1GB), 1)
-        speedMHz = [int]$ramSpeed
-        moduleCount = $mem.Count
-      }
-      gpu = [PSCustomObject]@{
-        name = [string]$gpu.Name
-        driver = [string]$gpu.DriverVersion
-      }
-      disks = @($diskList)
-      security = [PSCustomObject]@{
-        secureBoot = [bool]$secBoot
-        tpmPresent = [bool]$tpmPresent
-        tpmEnabled = [bool]$tpmEnabled
-        bitlockerActive = [bool]$bitlockerActive
-        rebootPending = [bool]($rebootCbs -or $rebootWu)
-      }
-      power = [PSCustomObject]@{
-        isLaptop = [bool]($null -ne $battery)
-        batteryPercent = if ($battery) { [int]$battery.EstimatedChargeRemaining } else { $null }
-      }
-      network = @($netAdapters)
-    } | ConvertTo-Json -Depth 5 -Compress
-  `;
-
-  try {
-    const [{ stdout }, isAdmin] = await Promise.all([
-      execFileAsync(
-        getPowerShellPath(),
-        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
-        { windowsHide: true, maxBuffer: 2 * 1024 * 1024, timeout: 30000 }
-      ),
-      checkIsAdmin(),
-    ]);
-
-    const parsed = JSON.parse(String(stdout || "").replace(/^\\uFEFF/,"").trim());
-    if (!parsed?.os || !parsed?.cpu) throw Error("Leitura incompleta");
-
-    const result = {
-      ok: true,
-      timestamp: new Date().toISOString(),
-      isAdmin: Boolean(isAdmin),
-      os: {
-        caption: parsed.os?.caption || os.type(),
-        build: parsed.os?.build || os.release(),
-        arch: parsed.os?.arch || os.arch(),
-        version: parsed.os?.version || "Não identificado",
-      },
-      motherboard: parsed.motherboard?.trim() || "Não identificado",
-      cpu: {
-        name: parsed.cpu?.name?.trim() || os.cpus()[0]?.model || "Não identificado",
-        cores: parsed.cpu?.cores || os.cpus().length,
-        threads: parsed.cpu?.threads || os.cpus().length,
-      },
-      ram: {
-        totalGB: parsed.ram?.totalGB || Math.round((os.totalmem() / 1024 / 1024 / 1024) * 10) / 10,
-        speedMHz: parsed.ram?.speedMHz || null,
-        moduleCount: parsed.ram?.moduleCount || null,
-      },
-      gpu: {
-        name: parsed.gpu?.name?.trim() || "Não identificado",
-        driver: parsed.gpu?.driver?.trim() || "Não identificado",
-      },
-      disks: Array.isArray(parsed.disks) ? parsed.disks : [],
-      security: {
-        secureBoot: Boolean(parsed.security?.secureBoot),
-        tpmPresent: Boolean(parsed.security?.tpmPresent),
-        tpmEnabled: Boolean(parsed.security?.tpmEnabled),
-        bitlockerActive: Boolean(parsed.security?.bitlockerActive),
-        rebootPending: Boolean(parsed.security?.rebootPending),
-      },
-      power: {
-        isLaptop: Boolean(parsed.power?.isLaptop),
-        batteryPercent: parsed.power?.batteryPercent ?? null,
-      },
-      network: Array.isArray(parsed.network) ? parsed.network : [],
-    };
-
-    cachedDiag = result;
-    lastDiagTime = Date.now();
-    return result;
-  } catch (error) {
+  const unverified = [];
+  if (!hardware) unverified.push("frequência da memória", "núcleos do processador");
+  if (!protection) unverified.push("TPM", "BitLocker");
+  let warning = null;
+  if (!basic) {
+    const { error } = basicRead;
     const reason = error?.killed || error?.code === "ETIMEDOUT" ? "Tempo de leitura excedido." : "Leitura avançada indisponível.";
-    console.warn("[hardware]", reason);
-    const isAdmin = await checkIsAdmin().catch(()=>false);
-    const fallback = {
-      ok: true,
-      partial: true,
-      warning: reason+" Exibindo dados básicos. Os demais itens não foram confirmados.",
-      isAdmin: Boolean(isAdmin),
-      os: { caption: os.type(), build: os.release(), arch: os.arch(), version: "Não identificado" },
-      motherboard: "Não identificado",
-      cpu: { name: os.cpus()[0]?.model || "Não identificado", cores: os.cpus().length, threads: os.cpus().length },
-      ram: { totalGB: Math.round((os.totalmem() / 1024 / 1024 / 1024) * 10) / 10, speedMHz: null, moduleCount: null },
-      gpu: { name: "Não identificado", driver: "Não identificado" },
-      disks: [],
-      security: { secureBoot: false, tpmPresent: false, tpmEnabled: false, bitlockerActive: false, rebootPending: false },
-      power: { isLaptop: false, batteryPercent: null },
-      network: [],
-    };
-    cachedDiag = fallback;
-    lastDiagTime = Date.now();
-    return fallback;
+    warning = `${reason} Exibindo dados básicos. Os demais itens não foram confirmados.`;
+  } else if (unverified.length) {
+    const cause = hardware ? ""
+      : basic.wmiDisabled ? " O serviço de informações do Windows (WMI) está desativado neste PC."
+      : " O serviço de informações do Windows (WMI) não respondeu. Reinicie o PC e tente novamente.";
+    warning = `Não foi possível confirmar: ${unverified.join(", ")}.${cause}`;
   }
+  if (warning) console.warn("[hardware]", warning);
+
+  const result = {
+    ok: true,
+    ...(basic ? {} : { partial: true }),
+    ...(warning ? { warning, unverified } : {}),
+    timestamp: new Date().toISOString(),
+    isAdmin: Boolean(isAdmin),
+    os: {
+      caption: basic?.os?.caption || os.type(),
+      build: basic?.os?.build || os.release(),
+      arch: basic?.os?.arch || os.arch(),
+      version: basic?.os?.version || "Não identificado",
+    },
+    motherboard: basic?.motherboard?.trim() || "Não identificado",
+    cpu: {
+      name: basic?.cpu?.name?.trim() || os.cpus()[0]?.model?.trim() || "Não identificado",
+      cores: hardware?.cores || null,
+      threads: os.cpus().length,
+    },
+    ram: {
+      totalGB: hardware?.totalGB || totalRamGB(),
+      speedMHz: hardware?.speedMHz || null,
+      moduleCount: hardware?.moduleCount || null,
+    },
+    gpu: {
+      name: basic?.gpu?.name?.trim() || "Não identificado",
+      driver: basic?.gpu?.driver?.trim() || "Não identificado",
+    },
+    disks: Array.isArray(basic?.disks) ? basic.disks : [],
+    security: {
+      secureBoot: Boolean(basic?.secureBoot),
+      tpmPresent: Boolean(protection?.tpmPresent),
+      tpmEnabled: Boolean(protection?.tpmEnabled),
+      bitlockerActive: Boolean(protection?.bitlockerActive),
+      rebootPending: Boolean(basic?.rebootPending),
+    },
+    power: {
+      isLaptop: Boolean(basic?.power?.isLaptop),
+      batteryPercent: basic?.power?.batteryPercent ?? null,
+    },
+    network: Array.isArray(basic?.network) ? basic.network : [],
+  };
+
+  cachedDiag = result;
+  lastDiagTime = Date.now();
+  return result;
 }
 
 async function getSecurityAudit() {
@@ -279,8 +284,13 @@ async function getSecurityAudit() {
   });
   if (rebootPending) warnings.push("Reinicialização do Windows pendente. Recomendado reiniciar antes de otimizar.");
 
+  if (diag.warning) warnings.push(diag.warning);
+  if (diag.unverified?.includes("BitLocker")) {
+    const check = checks.find((c) => c.id === "bitlocker");
+    check.status = "warn";
+    check.message = "Não foi possível verificar o BitLocker. Confira antes de alterar a inicialização ou a BIOS.";
+  }
   if (diag.partial) {
-    warnings.push(diag.warning);
     for (const check of checks) {
       if (check.id !== "admin") {
         check.status="warn";
