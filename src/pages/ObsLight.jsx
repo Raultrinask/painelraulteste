@@ -18,8 +18,8 @@ function ready(info, level) {
   return [
     [chip ? `Vídeo feito pela placa ${info.encoderName}` : "Vídeo feito pelo processador, no modo mais leve",
       chip ? "O processador fica livre para o jogo. É o que mais faz diferença."
-        : "Não encontrei uma placa que grave vídeo sozinha, então a imagem fica em 720p a 30 quadros para pesar menos."],
-    [`Imagem em ${out.width}×${out.height} a ${out.fps} quadros`, `Para live, use uma internet com pelo menos ${String(Math.ceil(out.bitrate * 1.5 / 1000))} Mbps de envio.`],
+        : "Não encontrei uma placa que grave vídeo sozinha. Neste PC, fique no Leve para o jogo não perder quadros."],
+    [`Imagem em ${out.width}×${out.height} a ${out.fps} quadros`, `Para live, use uma internet com pelo menos ${Math.ceil(out.bitrate * 1.5 / 1000)} Mbps de envio.`],
     ["Cenas Jogo e Tela prontas", "Só a cena que está no ar usa a placa de vídeo. O som do PC e o microfone já entram."],
     ["Captura do jogo no ritmo do vídeo", "O OBS não copia os quadros que não vão aparecer na gravação."],
     ["Separado do seu OBS", "Se você já usa o OBS, as suas cenas e contas continuam como estão."],
