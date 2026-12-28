@@ -122,8 +122,8 @@ export default function Apps() {
   const isMountedRef = useRef(true);
 
   // Carregamento de dados com suporte a force refresh
-  const loadApps = useCallback(async (force = false) => {
-    setLoading(force || !peekPanelRead("apps:list")?.ok);
+  const loadApps = useCallback(async (force = false, quiet = false) => {
+    if (!quiet) setLoading(force || !peekPanelRead("apps:list")?.ok);
     try {
       if (window.api && typeof window.api.invoke === "function") {
         const res = await panelRead("apps:list", { force }, force);
@@ -162,12 +162,13 @@ export default function Apps() {
       const res = await window.api.invoke("apps:optimize", { appId });
       if (res && res.ok) {
         setMessage({ type: "success", text: res.message || "Aplicativo otimizado com sucesso!" });
-        await loadApps(true);
+        await loadApps(true, true);
       } else {
         throw new Error(res?.error || "Falha ao otimizar aplicativo.");
       }
     } catch (e) {
       setMessage({ type: "error", text: e?.message || "Erro ao processar." });
+      await loadApps(true, true);
     } finally {
       setProcessingId("");
     }
@@ -182,12 +183,13 @@ export default function Apps() {
       const res = await window.api.invoke("apps:revert", { appId });
       if (res && res.ok) {
         setMessage({ type: "success", text: res.message || "Ajustes revertidos com sucesso!" });
-        await loadApps(true);
+        await loadApps(true, true);
       } else {
         throw new Error(res?.error || "Falha ao reverter ajustes.");
       }
     } catch (e) {
       setMessage({ type: "error", text: e?.message || "Erro ao reverter." });
+      await loadApps(true, true);
     } finally {
       setProcessingId("");
     }
@@ -197,6 +199,7 @@ export default function Apps() {
   const handleToggleTweak = async (appId, tweakId, currentActive) => {
     if (!window.api || processingId) return;
     setProcessingId(`${appId}_${tweakId}`);
+    setMessage(null);
     try {
       const res = await window.api.invoke("apps:toggleTweak", {
         appId,
@@ -204,12 +207,13 @@ export default function Apps() {
         enable: !currentActive
       });
       if (res && res.ok) {
-        await loadApps(true);
+        await loadApps(true, true);
       } else {
         throw new Error(res?.error || "Falha ao alterar ajuste.");
       }
     } catch (e) {
       setMessage({ type: "error", text: e?.message || "Erro ao alternar ajuste." });
+      await loadApps(true, true);
     } finally {
       setProcessingId("");
     }
@@ -227,7 +231,7 @@ export default function Apps() {
           type: "success",
           text: `Cache de ${appName} limpo com sucesso! ${res.formatted} liberados.`
         });
-        await loadApps(true);
+        await loadApps(true, true);
       } else {
         throw new Error(res?.error || "Falha ao limpar cache.");
       }
@@ -250,7 +254,7 @@ export default function Apps() {
           type: "success",
           text: `Limpeza geral concluída: ${res.formatted} liberados no total!`
         });
-        await loadApps(true);
+        await loadApps(true, true);
       } else {
         throw new Error(res?.error || "Falha na limpeza geral.");
       }
@@ -294,6 +298,27 @@ export default function Apps() {
     totalApps: 0,
     cacheFormatted: "0 B"
   };
+
+  const notice = message && (
+    <div
+      role="status"
+      className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs shadow-md animate-fade-in ${
+        message.type === "success"
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+          : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        {message.type === "success"
+          ? <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+          : <AlertCircle size={15} className="text-rose-400 shrink-0" />}
+        <span>{message.text}</span>
+      </div>
+      <button aria-label="Fechar aviso" onClick={() => setMessage(null)} className="hover:text-white text-steel-400">
+        <X size={14} />
+      </button>
+    </div>
+  );
 
   if (loading) {
     return <TabLoading heading="Apps" title="Verificando Aplicativos" message="Medindo cache em disco e rotinas de inicialização..." />;
@@ -411,24 +436,8 @@ export default function Apps() {
         </div>
       </section>
 
-      {/* Feedback Message */}
-      {message && (
-        <div
-          className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs shadow-md animate-fade-in ${
-            message.type === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-              : "border-rose-500/30 bg-rose-500/10 text-rose-300"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 size={15} className={message.type === "success" ? "text-emerald-400" : "text-rose-400"} />
-            <span>{message.text}</span>
-          </div>
-          <button onClick={() => setMessage(null)} className="hover:text-white text-steel-400">
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      {/* Com os detalhes abertos, o aviso aparece dentro da janela. */}
+      {!detailsModalApp && notice}
 
       {/* ====================================================================
           SUBHEADER: SEUS APLICATIVOS + CONTADOR
@@ -549,7 +558,7 @@ export default function Apps() {
 
                   <button
                     type="button"
-                    onClick={() => setDetailsModalApp(app)}
+                    onClick={() => { setMessage(null); setDetailsModalApp(app); }}
                     className="p-1.5 rounded-lg text-[#696979] hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer shrink-0"
                     title="Ver ajustes granulares e detalhes técnicos"
                   >
@@ -607,7 +616,7 @@ export default function Apps() {
                 <div className="flex items-center gap-1.5 self-end sm:self-auto">
                   {app.installed && (
                     <>
-                      {app.optimized ? (
+                      {app.optimized ? app.canRevert && (
                         <button
                           type="button"
                           onClick={() => handleRevert(app.id)}
@@ -706,6 +715,7 @@ export default function Apps() {
 
               {/* Modal Scrollable Body */}
               <div className="p-5 space-y-4 overflow-y-auto text-xs">
+                {notice}
                 {/* Resumo & Status */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-[#13141c] border border-[#1f212c]">
@@ -743,8 +753,6 @@ export default function Apps() {
                   </div>
 
                   {detailsModalApp.tweaks && detailsModalApp.tweaks.map((tweak) => {
-                    const isBusyTweak = processingId === `${detailsModalApp.id}_${tweak.id}`;
-
                     return (
                       <div
                         key={tweak.id}
@@ -761,7 +769,7 @@ export default function Apps() {
                           </div>
 
                           <p className="text-xs text-[#A1A1B2] leading-relaxed">
-                            {tweak.description}
+                            {tweak.locked ? "Este programa já não abre com o Windows. Não há nada para mudar aqui." : tweak.description}
                           </p>
 
                           <div className="flex items-center gap-2 text-[10px] text-[#696979] font-mono pt-0.5 truncate">
@@ -795,8 +803,8 @@ export default function Apps() {
                               aria-checked={Boolean(tweak.active)}
                               aria-label={tweak.name}
                               onClick={() => handleToggleTweak(detailsModalApp.id, tweak.id, tweak.active)}
-                              disabled={isBusyTweak}
-                              className={`w-11 h-6 rounded-full p-0.5 transition-colors relative cursor-pointer ${
+                              disabled={Boolean(processingId) || tweak.locked}
+                              className={`w-11 h-6 rounded-full p-0.5 transition-colors relative cursor-pointer disabled:cursor-default disabled:opacity-50 ${
                                 tweak.active ? "bg-[#7A6CEB]" : "bg-[#232533]"
                               }`}
                             >
@@ -819,7 +827,7 @@ export default function Apps() {
                 <div className="flex items-center gap-2">
                   {detailsModalApp.installed && (
                     <>
-                      {detailsModalApp.optimized ? (
+                      {detailsModalApp.optimized ? detailsModalApp.canRevert && (
                         <button
                           type="button"
                           onClick={() => handleRevert(detailsModalApp.id)}

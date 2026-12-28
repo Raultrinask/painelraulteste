@@ -26,7 +26,7 @@ test("app atualizado depois da pausa pode ser pausado de novo e volta com o valo
   const io=fake({App:sz("v1")}),state={backups:{}};
   assert.equal(await policy.update(def,state,true,io),true);
   io.entries.App=sz("v2");
-  assert.deepEqual(policy.list([def],state,io.entries).map(i=>[i.enabled,i.conflict]),[[true,false]]);
+  assert.deepEqual(policy.list([def],state,io.entries).map(i=>[i.enabled,i.backup]),[[true,true]]);
   assert.equal(await policy.update(def,state,true,io),true);
   assert.equal(io.entries.App,undefined);
   assert.equal(await policy.update(def,state,false,io),true);
