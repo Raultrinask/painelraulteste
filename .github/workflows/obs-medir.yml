@@ -1,8 +1,6 @@
 # Mede RAM e processador do OBS leve em um Windows sem placa de vídeo. Não publica nada.
 name: Medir OBS leve
 on:
-  push:
-    paths: [tests/obs-medir.cjs, tests/obs-remote.cjs, resources/scripts/obs-usage.ps1, .github/workflows/obs-medir.yml]
   workflow_dispatch:
 permissions:
   contents: read

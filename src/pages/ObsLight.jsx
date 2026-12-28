@@ -163,7 +163,7 @@ export default function ObsLight() {
         </p>
       )}
 
-      <ObsUsage installed={Boolean(installed) && !working} totalRamMb={info.ramMb} />
+      <ObsUsage installed={Boolean(installed) && !working} totalRamMb={info.ramMb} chosen={chosenLevel} names={Object.fromEntries(LEVELS)} />
 
       <section>
         <h2>O que já vem pronto</h2>

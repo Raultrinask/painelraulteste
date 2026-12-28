@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { usePageActive } from "../../lib/pageActive.js";
+import { MEASURED } from "./measured.js";
 
 const PAUSE = 8000;
 const gb = mb => `${(mb / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
@@ -38,10 +39,8 @@ function useLiveUsage(enabled) {
   return usage;
 }
 
-export default function ObsUsage({ installed, totalRamMb }) {
-  const active = usePageActive();
-  const usage = useLiveUsage(installed && active);
-  if (!installed) return null;
+function LiveUsage({ totalRamMb }) {
+  const usage = useLiveUsage(usePageActive());
   return (
     <section>
       <h2>Quanto ele usa do seu PC agora</h2>
@@ -56,5 +55,40 @@ export default function ObsUsage({ installed, totalRamMb }) {
         <p className="obs-note">{usage?.failed ? "O Windows não respondeu à medição. Vou tentar de novo." : "Abra o OBS para ver aqui a RAM, o processador e a placa de vídeo que ele está usando."}</p>
       )}
     </section>
+  );
+}
+
+function Row({ name, image, use, chosen }) {
+  return (
+    <tr className={chosen ? "is-chosen" : undefined}>
+      <th scope="row">{name}<span>{image}</span></th>
+      <td>{ram(use.ramMb)}</td>
+      <td>{pct(use.cpu)}</td>
+      <td>{pct(use.gpu)}</td>
+    </tr>
+  );
+}
+
+export default function ObsUsage({ installed, totalRamMb, names, chosen }) {
+  return (
+    <>
+      {installed && <LiveUsage totalRamMb={totalRamMb} />}
+      <section>
+        <h2>Quanto ele usou no nosso teste</h2>
+        <table className="obs-table">
+          <thead>
+            <tr><th scope="col">Configuração</th><th scope="col">Memória RAM</th><th scope="col">Processador</th><th scope="col">Placa de vídeo</th></tr>
+          </thead>
+          <tbody>
+            {Object.entries(MEASURED.levels).map(([id, use]) => <Row key={id} name={names[id]} image={use.image} use={use} chosen={id === chosen} />)}
+            <Row name="OBS gravando pelo processador" image="1080p a 60 quadros, sem a nossa configuração" use={MEASURED.processor} />
+          </tbody>
+        </table>
+        <p className="obs-note">
+          Medido em um PC com {MEASURED.where}. No seu PC os números mudam.
+          A economia vem de a placa de vídeo fazer o vídeo e de uma imagem menor. Com placa NVIDIA, o OBS já usa a placa sozinho e gasta o mesmo na mesma imagem.
+        </p>
+      </section>
+    </>
   );
 }
