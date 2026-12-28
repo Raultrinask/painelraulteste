@@ -41,6 +41,14 @@ const CASES={
   "leve gravar":{level:"leve",use:"gravar"},
 };
 
+// Fecha como no X da janela. Encerrado à força, o OBS abre da próxima vez com um aviso e não segue sozinho.
+async function closeObs(child) {
+  try { execFileSync("taskkill",["/PID",String(child.pid)],{stdio:"ignore"}); } catch (_) {}
+  for (let i=0;i<40 && child.exitCode===null;i++) await wait(500);
+  if (child.exitCode===null) { child.kill(); throw Error("o OBS não fechou sozinho"); }
+  await wait(2000);
+}
+
 async function measure(obs,setup) {
   fs.rmSync(ini);
   if (setup.original) fs.writeFileSync(ini,mergeIni("",{General:{Name:"Raul OBS"},Video:setup.original}));
@@ -61,7 +69,7 @@ async function measure(obs,setup) {
     remote.close();
     assert.ok(parado.running && gravando.running);
     return {video:`${outputWidth}x${outputHeight}@${fpsNumerator}`,parado,gravando,perdidos:`${outputSkippedFrames}/${outputTotalFrames}`,atrasados:`${renderSkippedFrames}/${renderTotalFrames}`};
-  } finally { child.kill(); await wait(3000); }
+  } finally { await closeObs(child); }
 }
 
 let motion;
