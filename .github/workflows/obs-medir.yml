@@ -16,6 +16,9 @@ jobs:
         with: { node-version: 22 }
       - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         shell: pwsh
+      # Como no PC de quem desativou esse serviço pela aba Serviços.
+      - run: Stop-Service RemoteRegistry -Force; Set-Service RemoteRegistry -StartupType Disabled; Get-Service RemoteRegistry
+        shell: pwsh
       - run: node tests/obs-medir.cjs
         env:
           OBS_ROUNDS: 1

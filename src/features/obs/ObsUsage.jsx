@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { usePageActive } from "../../lib/pageActive.js";
 
-const PAUSE = 4000;
+const PAUSE = 8000;
 const gb = mb => `${(mb / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`;
 const ram = mb => (mb < 1024 ? `${mb} MB` : gb(mb));
 const pct = value => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;

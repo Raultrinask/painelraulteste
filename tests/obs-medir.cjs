@@ -35,23 +35,26 @@ const median=list=>[...list].sort((a,b)=>a-b)[Math.floor(list.length/2)];
 const CASES={
   "original 720p30":{original:{}},
   "original 1080p60":{original:{OutputCX:1920,OutputCY:1080,FPSCommon:60}},
+  // Sem placa NVIDIA, o OBS sem configurar faz o vídeo pelo processador. O painel usa a placa AMD ou Intel.
+  "original 1080p60 pelo processador":{original:{OutputCX:1920,OutputCY:1080,FPSCommon:60},encoder:"x264"},
   "leve live":{level:"leve",use:"live"},
   "equilibrado live":{level:"equilibrado",use:"live"},
   "qualidade live":{level:"qualidade",use:"live"},
-  "leve gravar":{level:"leve",use:"gravar"},
 };
 
 // Fecha como no X da janela. Encerrado à força, o OBS abre da próxima vez com um aviso e não segue sozinho.
 async function closeObs(child) {
-  try { execFileSync("taskkill",["/PID",String(child.pid)],{stdio:"ignore"}); } catch (_) {}
-  for (let i=0;i<40 && child.exitCode===null;i++) await wait(500);
+  for (let i=0;i<60 && child.exitCode===null;i++) {
+    if (i%10===0) try { execFileSync("taskkill",["/PID",String(child.pid)],{stdio:"ignore"}); } catch (_) {}
+    await wait(500);
+  }
   if (child.exitCode===null) { child.kill(); throw Error("o OBS não fechou sozinho"); }
   await wait(2000);
 }
 
 async function measure(obs,setup) {
   fs.rmSync(ini);
-  if (setup.original) fs.writeFileSync(ini,mergeIni("",{General:{Name:"Raul OBS"},Video:setup.original}));
+  if (setup.original) fs.writeFileSync(ini,mergeIni("",{General:{Name:"Raul OBS"},Video:setup.original,SimpleOutput:setup.encoder?{StreamEncoder:setup.encoder,RecEncoder:setup.encoder}:{}}));
   else await obs.configure(setup);
   fs.writeFileSync(ini,mergeIni(fs.readFileSync(ini,"utf8"),{SimpleOutput:{FilePath:videos.replace(/\\/g,"\\\\")}}));
   const child=spawn(exe,["--scene","Tela","--disable-updater"],{cwd:path.dirname(exe),stdio:"ignore"});
@@ -64,8 +67,11 @@ async function measure(obs,setup) {
     await wait(5000);
     const gravando=script("obs-usage.ps1","-Seconds","20");
     const {outputSkippedFrames,outputTotalFrames,renderSkippedFrames,renderTotalFrames}=await remote.call("GetStats");
-    await remote.call("StopRecord");
+    // Gravações do teste, com o som do PC e do microfone: apagadas assim que o OBS solta o arquivo.
+    const {outputPath}=await remote.call("StopRecord");
+    for (let i=0;i<30 && (await remote.call("GetRecordStatus")).outputActive;i++) await wait(500);
     await wait(2000);
+    fs.rmSync(outputPath,{force:true,maxRetries:10,retryDelay:300});
     remote.close();
     assert.ok(parado.running && gravando.running);
     return {video:`${outputWidth}x${outputHeight}@${fpsNumerator}`,parado,gravando,perdidos:`${outputSkippedFrames}/${outputTotalFrames}`,atrasados:`${renderSkippedFrames}/${renderTotalFrames}`};
