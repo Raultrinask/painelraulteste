@@ -9,6 +9,7 @@ export const menu = [
   { id: "games", title: "Jogos e FPS", items: [
     { path: "/games", label: "Meus Jogos", subLabel: "Perfis de CS2, Valorant, Fortnite...", icon: "Gamepad2" },
     { path: "/benchmark", label: "Benchmark FPS", subLabel: "Medir FPS antes e depois", icon: "Timer" },
+    { path: "/obs", label: "OBS leve", subLabel: "Live e gravação sem pesar (VIP)", icon: "Video" },
     { path: "/componentes", label: "Componentes de Jogos", subLabel: "DirectX, Visual C++ e .NET", icon: "PackageCheck" },
   ] },
   { id: "apps", title: "Programas e Apps", items: [

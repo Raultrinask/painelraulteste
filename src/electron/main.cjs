@@ -429,6 +429,7 @@ require("./handlers/displayMode.cjs").registerDisplay(ipcMain);
 require("./handlers/pcAdvisor.cjs").registerAdvisor(ipcMain);
 require("./handlers/advancedTools.cjs").registerAdvancedTools(ipcMain);
 require("./handlers/networkProof.cjs").registerNetworkProof(ipcMain);
+require("./handlers/obsLight.cjs").registerObsLight(ipcMain, getWin);
 const powerManager = require("./handlers/powerManager.cjs");
 safeHandle("power_manager:createRaulPlan", () => powerManager.activateRaul());
 safeHandle("power_manager:getPlans", async () => {

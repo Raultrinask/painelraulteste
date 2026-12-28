@@ -1,0 +1,26 @@
+# Prova da aba OBS leve: baixa o OBS oficial em um Windows real, configura e abre. Não publica nada.
+name: OBS leve
+on:
+  pull_request:
+    paths: [src/electron/handlers/obsLight.cjs, resources/scripts/obs-facts.ps1, tests/obs-real.cjs, .github/workflows/obs.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prova:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      OBS_SHOT: obs.png
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests/obs-real.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tela-do-obs
+          path: obs.png
+          if-no-files-found: ignore
+          retention-days: 14

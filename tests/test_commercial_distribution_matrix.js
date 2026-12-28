@@ -421,10 +421,10 @@ async function runAll() {
     });
 
     // CENÁRIO 30: Atualização do Aplicativo
-    await runScenario(30, "Compatibilidade com 17 módulos e metadados na versão 7.11.1", () => {
+    await runScenario(30, "Compatibilidade com 17 módulos e metadados na versão 7.12.0", () => {
       assert.strictEqual(Object.keys(GLOBAL_ENTITLEMENT_CATALOG).length >= 35, true);
       const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "../package.json"), "utf8"));
-      assert.strictEqual(pkg.version, "7.11.1");
+      assert.strictEqual(pkg.version, "7.12.0");
     });
 
     console.log("\n============================================================");

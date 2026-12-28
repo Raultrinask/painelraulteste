@@ -39,6 +39,7 @@ const NetworkCleanup = createLazyPage("/network-cleanup");
 const RegistrySystem = createLazyPage("/registry-system");
 const GameProfiles = createLazyPage("/games");
 const Apps = createLazyPage("/apps");
+const ObsLight = createLazyPage("/obs");
 const WindowsComponents = createLazyPage("/componentes");
 
 // Abas com escaneamentos ou tarefas demoradas: continuam ativas ao trocar de aba.
@@ -54,6 +55,7 @@ const KEPT_PAGES = {
   "/uninstaller": ProgramUninstaller,
   "/system-repair": WindowsSystemRepair,
   "/network-cleanup": NetworkCleanup,
+  "/obs": ObsLight,
   "/componentes": WindowsComponents,
   "/registry-system": RegistrySystem,
 };

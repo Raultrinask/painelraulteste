@@ -1,0 +1,34 @@
+/* Aba OBS leve: uma frase, um botão e a lista do que já vem pronto. */
+html .app .obs{max-width:1240px;margin:0 auto;padding:clamp(12px,3vh,32px) clamp(8px,2vw,32px) 24px;font-family:"Schibsted Grotesk","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:normal;color:var(--text-primary)}
+.obs>header{display:flex;align-items:flex-end;justify-content:space-between;gap:32px}
+html .app .obs h1{font-size:clamp(28px,2.8vw,44px);line-height:1.12;font-weight:650;letter-spacing:-.025em}
+.obs>header p{max-width:62ch;margin-top:8px;font-size:18px;line-height:1.4;color:var(--text-secondary)}
+html .app .obs-go{flex:none;min-width:190px;padding:14px 24px;border-radius:4px;font-size:17px;font-weight:650;background:var(--sem-brand);color:var(--dash-on-brand,#0b0b0c)}
+html .app .obs-go:enabled:hover{background:var(--text-primary);color:var(--app-background)}
+html .app .obs-go:disabled{opacity:.5}
+.obs-alert{margin-top:20px;padding:12px 16px;border-left:4px solid var(--sem-warn);background:var(--sem-warn-bg);font-size:15px;line-height:1.45}
+.obs-alert.is-error{border-color:var(--sem-err);background:var(--sem-err-bg)}
+.obs-progress{margin-top:28px}
+.obs-progress>div:first-child{height:8px;background:var(--dash-off,#36363a);overflow:hidden}
+.obs-progress i{display:block;width:100%;height:100%;background:var(--sem-brand);transform-origin:left;transition:transform .2s linear}
+.obs-progress>div:last-child{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;font-size:15px;color:var(--text-secondary)}
+.obs-choices{display:grid;grid-template-columns:2fr 3fr;gap:32px;margin-top:32px}
+.obs fieldset{min-width:0;margin:0;padding:0;border:0}
+html .app :is(.obs legend,.obs h2){padding:0;font-size:19px;font-weight:650;letter-spacing:-.01em}
+.obs-options{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:12px;border:1px solid var(--input-border);border-radius:4px;overflow:hidden}
+html .app .obs-options button{padding:14px 16px;text-align:left;color:var(--text-secondary)}
+.obs-options button+button{border-left:1px solid var(--input-border)}
+html .app .obs-options button:enabled:hover{background:var(--surface-hover)}
+html .app .obs-options button[aria-pressed="true"]{background:var(--solid);color:var(--on-solid)}
+.obs-options b{display:block;font-size:16px;font-weight:650}
+html .app .obs-options button:not([aria-pressed="true"]) b{color:var(--text-primary)}
+.obs-options span{display:block;margin-top:3px;font-size:14px;line-height:1.4}
+.obs section{margin-top:36px}
+.obs ul{list-style:none;margin:10px 0 0;padding:0;border-bottom:1px solid var(--border-color)}
+.obs li{display:flex;gap:18px;padding:14px 0;border-top:1px solid var(--border-color)}
+.obs li>i{flex:none;width:17px;height:21px;background:var(--sem-brand);clip-path:polygon(68% 0,100% 100%,0 100%)}
+html .app .obs h3{font-size:16px;font-weight:650}
+.obs li p{margin-top:2px;font-size:14px;line-height:1.45;color:var(--text-secondary)}
+.obs-note{max-width:90ch;margin-top:22px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
+html .app .obs-link{color:var(--text-primary);text-decoration:underline;text-underline-offset:3px}
+@media (max-width:900px){.obs-choices{grid-template-columns:1fr}}

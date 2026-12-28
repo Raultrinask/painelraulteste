@@ -19,6 +19,7 @@ export const ROUTE_IMPORTERS = {
   "/uninstaller": () => import("../pages/ProgramUninstaller.jsx"),
   "/system-repair": () => import("../pages/WindowsSystemRepair.jsx"),
   "/network-cleanup": () => import("../pages/NetworkCleanup.jsx"),
+  "/obs": () => import("../pages/ObsLight.jsx"),
   "/componentes": () => import("../pages/WindowsComponents.jsx"),
   "/registry-system": () => import("../pages/RegistrySystem.jsx"),
 };
@@ -42,6 +43,7 @@ export const ROUTE_META = {
   "/uninstaller": { key: "uninstaller", title: "Carregando Desinstalador", loadingMessage: "Listando programas instalados e resíduos…" },
   "/system-repair": { key: "repair", title: "Preparando Reparo do Sistema", loadingMessage: "Verificando módulos SFC, DISM, CHKDSK e TRIM…" },
   "/network-cleanup": { key: "network", title: "Otimizando Rede & Latência", loadingMessage: "Identificando adaptadores, DNS e rotas ativas…" },
+  "/obs": { key: "obs", title: "Preparando o OBS leve", loadingMessage: "Lendo a placa de vídeo e o monitor…" },
   "/componentes": { key: "components", title: "Verificando Runtimes Windows", loadingMessage: "Analisando Visual C++, DirectX e .NET instalados…" },
   "/registry-system": { key: "registry", title: "Carregando Registro Windows", loadingMessage: "Verificando integridade e pontos de restauração…" },
 };
