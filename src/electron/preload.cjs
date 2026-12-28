@@ -241,6 +241,7 @@ const validInvokeChannels = new Set([
 
   // OBS leve (apoiadores)
   "obs:status",
+  "obs:usage",
   "obs:install",
   "obs:configure",
   "obs:launch",

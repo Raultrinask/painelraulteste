@@ -5,6 +5,7 @@ import { openExternalUrl } from "../lib/openExternal.js";
 import { usePageActive } from "../lib/pageActive.js";
 import { useEntitlementsStore } from "../store/entitlementsStore.js";
 import { pushToast } from "../store/toastStore.js";
+import ObsUsage from "../features/obs/ObsUsage.jsx";
 import "../features/obs/obs.css";
 
 const USES = [["live", "Fazer live", "A gravação aproveita o mesmo vídeo da live."], ["gravar", "Só gravar", "Qualidade maior no arquivo salvo."]];
@@ -161,6 +162,8 @@ export default function ObsLight() {
           {info.running ? "Feche o OBS para trocar a configuração." : <>Você mudou a escolha. <button type="button" className="obs-link" onClick={configure}>Aplicar no OBS</button></>}
         </p>
       )}
+
+      <ObsUsage installed={Boolean(installed) && !working} totalRamMb={info.ramMb} />
 
       <section>
         <h2>O que já vem pronto</h2>

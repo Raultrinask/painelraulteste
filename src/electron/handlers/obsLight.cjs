@@ -187,7 +187,7 @@ async function moveInto(from,to,wait=500) {
   }
 }
 
-function createObs({root,release=OBS,allowed,facts,fetcher,extractor=extract,detector=detect,trash,shortcut,open,notify=()=>{},freeBytes}) {
+function createObs({root,release=OBS,allowed,facts,measure,fetcher,extractor=extract,detector=detect,trash,shortcut,open,notify=()=>{},freeBytes}) {
   const state={step:null,received:0,total:release.size};
   let controller=null,working=false;
   const send=change=>{ Object.assign(state,change); notify({...state}); };
@@ -205,7 +205,7 @@ function createObs({root,release=OBS,allowed,facts,fetcher,extractor=extract,det
     const encoder=marker?.encoder||guessEncoder(info.gpus);
     const output=Object.fromEntries(Object.entries(LEVELS).map(([id,l])=>[id,{...outputSize(info.screen,l.height),fps:l.fps,bitrate:l.bitrate}]));
     return {ok:true,allowed:allowed(),version:release.version,size:release.size,installed:marker,encoder,encoderName:ENCODERS[encoder],
-      gpu:(info.gpus||[]).join(" + "),running:info.running,levels:output,recommended:recommend({...info,encoder}),folder:root,progress:{...state}};
+      gpu:(info.gpus||[]).join(" + "),ramMb:Math.round(info.ramGb*1024),running:info.running,levels:output,recommended:recommend({...info,encoder}),folder:root,progress:{...state}};
   }
   const install=choice=>exclusive(async()=>{
     vip(); checkChoice(choice);
@@ -267,7 +267,14 @@ function createObs({root,release=OBS,allowed,facts,fetcher,extractor=extract,det
     await trash(root);
     return {ok:true};
   });
-  return {status,install,configure,launch,remove,cancel:()=>{ controller?.abort(); return {ok:true}; }};
+  // Medido agora, no PC da pessoa. Sem o OBS aberto não há o que mostrar.
+  let measuring=null;
+  const usage=()=>measuring??=(async()=>{
+    if (!readMarker(root)) return {ok:true,running:false};
+    const {running,ramMb,cpu,gpu}=await measure();
+    return running?{ok:true,running,ramMb,cpu,gpu:gpu??null}:{ok:true,running:false};
+  })().finally(()=>{ measuring=null; });
+  return {status,usage,install,configure,launch,remove,cancel:()=>{ controller?.abort(); return {ok:true}; }};
 }
 
 function registerObsLight(ipcMain,getWin) {
@@ -280,16 +287,18 @@ function registerObsLight(ipcMain,getWin) {
     const root=path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),"AppData","Local"),NAME);
     const desktop=()=>path.join(app.getPath("desktop"),"OBS leve.lnk");
     const link=(file,exe)=>shell.writeShortcutLink(file,"create",{target:exe,cwd:path.dirname(exe),description:"OBS Studio com a configuração leve do painel",icon:exe,iconIndex:0});
+    const script=async name=>{
+      const res=await runPowerShell(name,["-Root",root],{timeoutMs:20000}).promise;
+      let data;
+      try { data=JSON.parse(res.stdout.trim().split(/\r?\n/).pop()); } catch { throw Error("O Windows não respondeu à leitura do PC."); }
+      if (!data.ok) throw Error(data.error);
+      return data;
+    };
     obs=createObs({
       root,
       allowed:()=>checkEntitlement(ENTITLEMENT,app)?.allowed===true,
-      facts:async()=>{
-        const res=await runPowerShell("obs-facts.ps1",["-Root",root],{timeoutMs:20000}).promise;
-        let data;
-        try { data=JSON.parse(res.stdout.trim().split(/\r?\n/).pop()); } catch { throw Error("O Windows não respondeu à leitura do PC."); }
-        if (!data.ok) throw Error(data.error);
-        return {...data,threads:os.cpus().length,ramGb:os.totalmem()/1024**3};
-      },
+      facts:async()=>({...await script("obs-facts.ps1"),threads:os.cpus().length,ramGb:os.totalmem()/1024**3}),
+      measure:()=>script("obs-usage.ps1"),
       freeBytes:async dir=>{ const s=await fs.promises.statfs(dir); return s.bavail*s.bsize; },
       fetcher:(url,options)=>net.fetch(url,options),
       notify:data=>{ const win=getWin(); if (win && !win.isDestroyed()) win.webContents.send("obs:progress",data); },
@@ -312,6 +321,7 @@ function registerObsLight(ipcMain,getWin) {
     try { return await task(data||{}); } catch (e) { return {ok:false,error:e.message}; }
   });
   handle("obs:status",async()=>({...await get().status(),siteUrl:require("./_serverUrl.cjs").SITE_URL}));
+  handle("obs:usage",()=>get().usage());
   handle("obs:install",data=>get().install(data));
   handle("obs:configure",data=>get().configure(data));
   handle("obs:launch",()=>get().launch());

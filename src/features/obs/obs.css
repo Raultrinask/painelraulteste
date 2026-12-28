@@ -31,4 +31,10 @@ html .app .obs h3{font-size:16px;font-weight:650}
 .obs li p{margin-top:2px;font-size:14px;line-height:1.45;color:var(--text-secondary)}
 .obs-note{max-width:90ch;margin-top:22px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
 html .app .obs-link{color:var(--text-primary);text-decoration:underline;text-underline-offset:3px}
+.obs-meters{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:14px}
+.obs-meter>span{display:block;font-size:14px;color:var(--text-secondary)}
+.obs-meter>b{display:block;margin-top:2px;font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.02em}
+.obs-meter>div{height:8px;margin-top:10px;background:var(--dash-off,#36363a);overflow:hidden}
+.obs-meter i{display:block;width:100%;height:100%;background:var(--sem-brand);transform-origin:left;transition:transform .3s ease-out}
+.obs-meter>p{margin-top:8px;font-size:14px;color:var(--text-secondary)}
 @media (max-width:900px){.obs-choices{grid-template-columns:1fr}}

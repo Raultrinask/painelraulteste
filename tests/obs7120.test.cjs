@@ -108,6 +108,18 @@ test("pasta que não é do painel não é tocada",async t=>{
   await assert.rejects(obs.install({level:"leve",use:"live"}),/não foi feita pelo painel/);
   await assert.rejects(obs.remove(true),/não está instalado/);
 });
+test("uso do OBS só é medido depois de instalado e com ele aberto",async t=>{
+  let reading={ok:true,running:true,ramMb:310,cpu:4.2,gpu:null},reads=0;
+  const {obs}=setup(t,{measure:async()=>{ reads++; return reading; }});
+  assert.deepEqual(await obs.usage(),{ok:true,running:false});
+  assert.equal(reads,0);
+  await obs.install({level:"leve",use:"live"});
+  assert.deepEqual(await obs.usage(),{ok:true,running:true,ramMb:310,cpu:4.2,gpu:null});
+  await Promise.all([obs.usage(),obs.usage()]);
+  assert.equal(reads,2,"duas leituras ao mesmo tempo viram uma");
+  reading={ok:true,running:false};
+  assert.deepEqual(await obs.usage(),{ok:true,running:false});
+});
 test("o endereço é o oficial do OBS",()=>{
   assert.ok(OBS.url.startsWith("https://github.com/obsproject/obs-studio/releases/download/"+OBS.version+"/"));
   assert.match(OBS.sha256,/^[a-f0-9]{64}$/);
@@ -117,5 +129,7 @@ test("leitura do PC responde no Windows",{skip:process.platform!=="win32"},()=>{
   const out=execFileSync("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",script,"-Root","C:\\nada"],{encoding:"utf8"});
   const data=JSON.parse(out.trim().split(/\r?\n/).pop());
   assert.equal(data.ok,true,data.error);
+  const usage=JSON.parse(execFileSync("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",path.resolve(__dirname,"../resources/scripts/obs-usage.ps1"),"-Root","C:\\nada"],{encoding:"utf8"}).trim().split(/\r?\n/).pop());
+  assert.deepEqual(usage,{ok:true,running:false});
   assert.ok(data.screen.width>0 && Array.isArray(data.gpus) && data.running===false);
 });
