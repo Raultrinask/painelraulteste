@@ -523,7 +523,8 @@ async function createSystemRestorePoint(description = "Raul Otimizacao Backup In
         ? parsed.message
         : parsed.error || "Restauração do Sistema indisponível ou bloqueada no disco C:.",
     };
-  } catch (_) {
+  } catch (err) {
+    if (err?.killed) return { available: false, message: "O Windows demorou demais para responder." };
     return {
       available: false,
       message: "A Proteção do Sistema (Restauração do Windows) está desativada ou não tem suporte nesta edição.",
