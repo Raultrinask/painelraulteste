@@ -45,7 +45,7 @@ function securityAdapter(root, commands) {
       if (script.includes("Get-Service")) {
         return { stdout: JSON.stringify([{ name: "TestService", startType: "Manual" }]) };
       }
-      if (script.includes("Get-NetIPConfiguration")) {
+      if (script.includes("NetworkInterface")) {
         return { stdout: JSON.stringify([{ interfaceIndex: 1, alias: "Test", dnsV4: [] }]) };
       }
       throw new Error(`Comando inesperado no teste isolado: ${executable}`);
