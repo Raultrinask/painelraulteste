@@ -38,7 +38,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   console.log(log);
   console.log("Saiu antes da hora:",exited);
   assert.match(log,/Portable mode: true/);
-  assert.match(log,/Raul OBS/);
+  // O log não cita o nome do perfil, então a prova são valores que só a nossa configuração define.
+  assert.match(log,/output resolution:\s+\d+x720\b/);
+  assert.match(log,/fps:\s+30\/1\b/);
+  assert.match(log,/'simple_video_recording'\] preset: ultrafast/);
   assert.equal(exited,null,"o OBS fechou sozinho");
   assert.equal(running,true);
   assert.match(log,/Captura do jogo/);

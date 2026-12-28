@@ -76,7 +76,7 @@ function profileValues({encoder,level,use,screen}) {
       FPSType:0,FPSCommon:fps,ScaleType:level==="leve"?"bilinear":"bicubic",ColorFormat:"NV12",
     },
     SimpleOutput:{
-      StreamEncoder:encoder,RecEncoder:encoder,VBitrate:bitrate,ABitrate:160,
+      StreamEncoder:encoder,RecEncoder:encoder==="x264"?"x264_lowcpu":encoder,VBitrate:bitrate,ABitrate:160,
       Preset:"superfast",NVENCPreset2:"p4",AMDPreset:"balanced",QSVPreset:"balanced",
       // Em live, a gravação reaproveita o vídeo já codificado e não custa nada a mais.
       RecQuality:use==="live"?"Stream":"Small",RecRB:"false",
