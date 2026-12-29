@@ -5,6 +5,35 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 # PDH com os nomes em inglês: funciona em Windows de qualquer idioma e não depende do serviço de Registro Remoto.
+$process = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class RaulObsProcess {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref int size);
+  [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+  // O OBS abre como administrador e o painel pode não estar como administrador: só a consulta limitada funciona nos dois casos.
+  public static string PathOf(int id) {
+    var handle = OpenProcess(0x1000, false, id);
+    if (handle == IntPtr.Zero) return "";
+    try {
+      var name = new StringBuilder(1024);
+      int size = name.Capacity;
+      return QueryFullProcessImageNameW(handle, 0, name, ref size) ? name.ToString() : "";
+    } finally { CloseHandle(handle); }
+  }
+  public static double CpuSeconds(int id) {
+    var handle = OpenProcess(0x1000, false, id);
+    if (handle == IntPtr.Zero) return 0;
+    try {
+      long created, exited, kernel, user;
+      return GetProcessTimes(handle, out created, out exited, out kernel, out user) ? (kernel + user) / 1e7 : 0;
+    } finally { CloseHandle(handle); }
+  }
+}
+'@
 $pdh = @'
 using System;
 using System.Collections.Generic;
@@ -55,9 +84,10 @@ public sealed class RaulGpuUse {
 '@
 
 try {
+  Add-Type -TypeDefinition $process
   $folder = $Root.TrimEnd('\') + '\'
   # Fontes de navegador rodam em programas auxiliares dentro da mesma pasta.
-  $all = @(Get-Process -Name 'obs*' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) })
+  $all = @(Get-Process -Name 'obs*' -ErrorAction SilentlyContinue | Where-Object { [RaulObsProcess]::PathOf($_.Id).StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) })
   if (!@($all | Where-Object { $_.ProcessName -eq 'obs64' }).Count) {
     $result = @{ ok = $true; running = $false }
   } else {
@@ -68,11 +98,11 @@ try {
       $gpu = New-Object RaulGpuUse (, [string[]]@($all | ForEach-Object { "\GPU Engine(pid_$($_.Id)_*)\Utilization Percentage" }))
     } catch { $gpu = $null; $gpuError = $_.Exception.GetBaseException().Message }
     $before = 0.0
-    foreach ($p in $all) { $before += $p.TotalProcessorTime.TotalSeconds }
+    foreach ($p in $all) { $before += [RaulObsProcess]::CpuSeconds($p.Id) }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     Start-Sleep -Seconds $Seconds
     $after = 0.0; $ram = 0
-    foreach ($p in $all) { $p.Refresh(); $after += $p.TotalProcessorTime.TotalSeconds; $ram += $p.WorkingSet64 }
+    foreach ($p in $all) { $p.Refresh(); $after += [RaulObsProcess]::CpuSeconds($p.Id); $ram += $p.WorkingSet64 }
     $elapsed = $clock.Elapsed.TotalSeconds
     # Cada parte da placa (3D, vídeo, cópia) tem o seu uso. Vale a mais ocupada.
     $busiest = $null

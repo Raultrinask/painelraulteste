@@ -9,20 +9,33 @@ import ObsUsage from "../features/obs/ObsUsage.jsx";
 import "../features/obs/obs.css";
 
 const USES = [["live", "Fazer live", "A gravação aproveita o mesmo vídeo da live."], ["gravar", "Só gravar", "Qualidade maior no arquivo salvo."]];
-const LEVELS = [["leve", "Leve"], ["equilibrado", "Equilibrado"], ["qualidade", "Qualidade"]];
+const LEVELS = [["minimo", "Mínimo"], ["leve", "Leve"], ["equilibrado", "Equilibrado"], ["qualidade", "Qualidade"]];
 const STEPS = { extract: "Abrindo o pacote do OBS…", configure: "Configurando para o seu PC…" };
 const mb = bytes => Math.round(bytes / 1024 / 1024);
+
+const TIPS = [
+  ["Limite os quadros do jogo", "Jogo sem limite leva a placa de vídeo a 100% e o OBS trava junto. No jogo, escolha um limite igual ao do seu monitor ou menor. Se o jogo não tiver essa opção, use o programa da sua placa (NVIDIA ou AMD) ou o RivaTuner."],
+  ["Veja se está perdendo quadros", "No OBS, abra o menu Painéis e ligue Estatísticas. Se os quadros perdidos subirem, baixe o limite do jogo ou escolha uma opção mais leve aqui."],
+];
+
+function why(info) {
+  if (!info.old) return "É a versão atual, e o seu PC pode usar.";
+  const driver = info.driver.toFixed(2);
+  return `O seu driver da NVIDIA é o ${driver}. O OBS mais novo só usa a placa a partir do 551.76. Placas das linhas 600 e 700 não recebem esse driver, então a 30 é a certa para elas. Se a sua for mais nova, atualize o driver antes.`;
+}
 
 function ready(info, level) {
   const out = info.levels[level];
   const chip = info.encoder !== "x264";
   return [
+    [`OBS ${info.installed?.version || info.version}, ${info.wrongVersion ? "mas não é o ideal para este PC" : "escolhido para este PC"}`, info.wrongVersion ? "Foi instalado antes de o painel escolher a versão. Veja o aviso no alto." : why(info)],
     [chip ? `Vídeo feito pela placa ${info.encoderName}` : "Vídeo feito pelo processador, no modo mais leve",
       chip ? "O processador fica livre para o jogo. É o que mais faz diferença."
         : "Não encontrei uma placa que grave vídeo sozinha. Neste PC, fique no Leve para o jogo não perder quadros."],
     [`Imagem em ${out.width}×${out.height} a ${out.fps} quadros`, `Para live, use uma internet com pelo menos ${Math.ceil(out.bitrate * 1.5 / 1000)} Mbps de envio.`],
     ["Cenas Jogo e Tela prontas", "Só a cena que está no ar usa a placa de vídeo. O som do PC e o microfone já entram."],
     ["Captura do jogo no ritmo do vídeo", "O OBS não copia os quadros que não vão aparecer na gravação."],
+    ["Aberto como administrador", "O Windows pede a sua permissão ao abrir. Assim o OBS consegue reservar parte da placa quando o jogo pesa. A prioridade no processador fica acima do normal."],
     ["Separado do seu OBS", "Se você já usa o OBS, as suas cenas e contas continuam como estão."],
   ];
 }
@@ -157,6 +170,9 @@ export default function ObsLight() {
           </fieldset>
         </div>
       )}
+      {info.wrongVersion && !working && (
+        <p className="obs-alert">Para este PC, o certo é o OBS {info.version}, e você tem o {installed.version}. {why(info)} Para trocar, remova o OBS leve no fim desta página e instale de novo. As cenas e a conta configuradas nele vão junto para a Lixeira.</p>
+      )}
       {changed && !working && (
         <p className="obs-alert">
           {info.running ? "Feche o OBS para trocar a configuração." : <>Você mudou a escolha. <button type="button" className="obs-link" onClick={configure}>Aplicar no OBS</button></>}
@@ -169,6 +185,13 @@ export default function ObsLight() {
         <h2>O que já vem pronto</h2>
         <ul>
           {ready(info, chosenLevel).map(([name, detail]) => <li key={name}><i aria-hidden="true" /><div><h3>{name}</h3><p>{detail}</p></div></li>)}
+        </ul>
+      </section>
+
+      <section>
+        <h2>Para não travar no jogo</h2>
+        <ul>
+          {TIPS.map(([name, detail]) => <li key={name}><i aria-hidden="true" /><div><h3>{name}</h3><p>{detail}</p></div></li>)}
         </ul>
       </section>
 
