@@ -87,5 +87,6 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(path.resolve(path.dirname(saved)),path.resolve(videos));
   assert.ok(recording.outputDuration>15000,"a gravação não andou");
   assert.ok(video.length>50000,"o vídeo salvo está vazio");
-  assert.ok(video.includes("moov"),"o vídeo não foi finalizado");
+  // O OBS 30 grava em MKV, e o índice (Cues) só é escrito quando a gravação termina.
+  assert.ok(video.includes(saved.endsWith(".mkv")?Buffer.from("1c53bb6b","hex"):"moov"),"o vídeo não foi finalizado");
 })().catch(e=>{ console.error(e); process.exitCode=1; });
