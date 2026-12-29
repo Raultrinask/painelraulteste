@@ -28,14 +28,14 @@ function ready(info, level) {
   const out = info.levels[level];
   const chip = info.encoder !== "x264";
   return [
-    [`OBS ${info.installed?.version || info.version}, escolhido para este PC`, info.wrongVersion ? "Foi instalado antes de o painel escolher a versão. Veja o aviso no alto." : why(info)],
+    [`OBS ${info.installed?.version || info.version}, ${info.wrongVersion ? "mas não é o ideal para este PC" : "escolhido para este PC"}`, info.wrongVersion ? "Foi instalado antes de o painel escolher a versão. Veja o aviso no alto." : why(info)],
     [chip ? `Vídeo feito pela placa ${info.encoderName}` : "Vídeo feito pelo processador, no modo mais leve",
       chip ? "O processador fica livre para o jogo. É o que mais faz diferença."
         : "Não encontrei uma placa que grave vídeo sozinha. Neste PC, fique no Leve para o jogo não perder quadros."],
     [`Imagem em ${out.width}×${out.height} a ${out.fps} quadros`, `Para live, use uma internet com pelo menos ${Math.ceil(out.bitrate * 1.5 / 1000)} Mbps de envio.`],
     ["Cenas Jogo e Tela prontas", "Só a cena que está no ar usa a placa de vídeo. O som do PC e o microfone já entram."],
     ["Captura do jogo no ritmo do vídeo", "O OBS não copia os quadros que não vão aparecer na gravação."],
-    ["Aberto como administrador", "O Windows pede a sua permissão ao abrir. Assim o OBS reserva parte da placa e não trava quando o jogo pesa. A prioridade no processador fica acima do normal."],
+    ["Aberto como administrador", "O Windows pede a sua permissão ao abrir. Assim o OBS consegue reservar parte da placa quando o jogo pesa. A prioridade no processador fica acima do normal."],
     ["Separado do seu OBS", "Se você já usa o OBS, as suas cenas e contas continuam como estão."],
   ];
 }

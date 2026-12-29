@@ -16,7 +16,7 @@ html .app .obs-go:disabled{opacity:.5}
 .obs fieldset{min-width:0;margin:0;padding:0;border:0}
 html .app :is(.obs legend,.obs h2){padding:0;font-size:19px;font-weight:650;letter-spacing:-.01em}
 .obs-options{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:12px;border:1px solid var(--input-border);border-radius:4px;overflow:hidden}
-html .app .obs-options button{padding:14px 16px;text-align:left;color:var(--text-secondary)}
+html .app .obs-options button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;padding:14px 16px;text-align:left;color:var(--text-secondary)}
 .obs-options button+button{border-left:1px solid var(--input-border)}
 html .app .obs-options button:enabled:hover{background:var(--surface-hover)}
 html .app .obs-options button[aria-pressed="true"]{background:var(--solid);color:var(--on-solid)}
