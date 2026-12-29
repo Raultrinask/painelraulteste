@@ -5,16 +5,16 @@ const os=require("node:os");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const {execFileSync}=require("node:child_process");
-const {createObs,EXE,OBS,guessEncoder,pickEncoder,recommend,outputSize,mergeIni,parseIni,sceneCollection}=require("../src/electron/handlers/obsLight.cjs");
+const {createObs,EXE,OBS,OBS_OLD,LEVELS,nvidiaDriver,pickRelease,elevateShortcut,guessEncoder,pickEncoder,recommend,outputSize,mergeIni,parseIni,sceneCollection}=require("../src/electron/handlers/obsLight.cjs");
 
 const zip=Buffer.from("pacote do obs");
-const release={version:"1.0.0",url:"https://exemplo/obs.zip",size:zip.length,sha256:crypto.createHash("sha256").update(zip).digest("hex")};
+const release={version:"33.0.3",url:"https://exemplo/obs.zip",size:zip.length,sha256:crypto.createHash("sha256").update(zip).digest("hex")};
 const pc={gpus:["NVIDIA GeForce RTX 3060"],screen:{width:2560,height:1440},monitorId:"\\\\?\\DISPLAY#X",running:false,threads:12,ramGb:16};
 function setup(t,extra={}) {
   const base=fs.mkdtempSync(path.join(os.tmpdir(),"obs-"));
   t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const root=path.join(base,"Raul OBS"),calls=[];
-  const obs=createObs({root,release,allowed:()=>true,facts:async()=>pc,freeBytes:async()=>1e12,
+  const obs=createObs({root,releases:{current:release,old:{...release,version:"30.2.3"}},allowed:()=>true,facts:async()=>pc,freeBytes:async()=>1e12,
     fetcher:async()=>new Response(zip),
     extractor:async dir=>{ const exe=path.join(dir,"obs",EXE); fs.mkdirSync(path.dirname(exe),{recursive:true}); fs.writeFileSync(exe,""); },
     detector:async()=>"nvenc",shortcut:async()=>true,open:async()=>calls.push("open"),
@@ -121,8 +121,74 @@ test("uso do OBS só é medido depois de instalado e com ele aberto",async t=>{
   assert.deepEqual(await obs.usage(),{ok:true,running:false});
 });
 test("o endereço é o oficial do OBS",()=>{
-  assert.ok(OBS.url.startsWith("https://github.com/obsproject/obs-studio/releases/download/"+OBS.version+"/"));
-  assert.match(OBS.sha256,/^[a-f0-9]{64}$/);
+  for (const o of [OBS,OBS_OLD]) {
+    assert.ok(o.url.startsWith("https://github.com/obsproject/obs-studio/releases/download/"+o.version+"/"));
+    assert.match(o.sha256,/^[a-f0-9]{64}$/);
+  }
+});
+test("a versão do OBS segue o driver da NVIDIA",()=>{
+  const releases={current:"nova",old:"antiga"},pick=nvidiaDriver=>pickRelease({nvidiaDriver},releases);
+  assert.equal(nvidiaDriver("31.0.15.5176"),551.76);
+  assert.equal(nvidiaDriver("30.0.14.7514"),475.14);
+  assert.equal(nvidiaDriver(""),null);
+  assert.equal(pick("30.0.14.7514"),"antiga");
+  assert.equal(pick("31.0.15.5175"),"antiga");
+  assert.equal(pick("31.0.15.5176"),"nova");
+  assert.equal(pick("32.0.15.6094"),"nova");
+  for (const none of ["",undefined,null]) assert.equal(pick(none),"nova","AMD, Intel ou sem leitura ficam na atual");
+});
+test("OBS 30 só usa a NVIDIA que tem codificador e driver",()=>{
+  const old={nvenc:"[0]\nis_nvidia=true\nsupports_av1=false",amd:"",qsv:""};
+  const pick=(gpu,nvidiaDriver)=>pickEncoder(old,{gpus:[gpu],nvidiaDriver});
+  assert.equal(pick("NVIDIA GeForce GTX 760","30.0.14.7514"),"nvenc");
+  assert.equal(pick("NVIDIA GeForce GTX 1650","31.0.15.3161"),"nvenc");
+  assert.equal(pick("NVIDIA GeForce GTX 760","27.21.14.5671"),"x264","driver 456.71 é antigo demais");
+  for (const gpu of ["NVIDIA GeForce GT 1030","NVIDIA GeForce 940MX","NVIDIA GeForce MX150","NVIDIA GeForce GT 730M"]) assert.equal(pick(gpu,"30.0.14.7514"),"x264",gpu);
+  assert.equal(pickEncoder({...old,qsv:"[0]\nis_intel=true"},{gpus:["NVIDIA GeForce 940MX","Intel(R) HD"],nvidiaDriver:"30.0.14.7514"}),"qsv");
+});
+const file=(root,name)=>fs.readFileSync(path.join(root,"config/obs-studio",name),"utf8");
+test("OBS 30 recebe a configuração no formato dele e não se atualiza",async t=>{
+  let info={...pc,gpus:["NVIDIA GeForce GTX 760"],nvidiaDriver:"30.0.14.7514"};
+  const {root,obs}=setup(t,{facts:async()=>info});
+  let status=await obs.status();
+  assert.deepEqual([status.version,status.old,status.driver,status.wrongVersion],["30.2.3",true,475.14,false]);
+  await obs.install({level:"minimo",use:"live"});
+  const global=parseIni(file(root,"global.ini"));
+  assert.deepEqual([global.General.ProcessPriority,global.General.FirstRun,global.Basic.ProfileDir],["AboveNormal","true","Raul_OBS"]);
+  assert.ok(!fs.existsSync(path.join(root,"config/obs-studio/user.ini")));
+  assert.ok(fs.existsSync(path.join(root,"disable_updater.txt")));
+  assert.equal(JSON.parse(file(root,"basic/scenes/Raul_OBS.json")).sources[0].prev_ver,(30<<24)|(2<<16)|3);
+  assert.equal(parseIni(profile(root)).Video.FPSCommon,"24 NTSC");
+  status=await obs.status();
+  assert.deepEqual([status.installed.version,status.wrongVersion],["30.2.3",false]);
+  info={...info,nvidiaDriver:"32.0.15.6094"};
+  assert.equal((await obs.status()).wrongVersion,true,"driver novo libera o OBS atual");
+  await obs.configure({level:"leve",use:"live"});
+  assert.equal((await obs.status()).installed.version,"30.2.3","configurar não muda a versão anotada");
+});
+test("prioridade vale para quem já tinha instalado e respeita a troca feita no OBS",async t=>{
+  const {root,obs}=setup(t),global=path.join(root,"config/obs-studio/global.ini");
+  await obs.install({level:"leve",use:"live"});
+  assert.equal(parseIni(file(root,"user.ini")).Basic.Profile,"Raul OBS");
+  assert.ok(!fs.existsSync(path.join(root,"disable_updater.txt")));
+  fs.writeFileSync(global,"[General]\nLastVersion=1\n");
+  await obs.configure({level:"leve",use:"live"});
+  assert.deepEqual(parseIni(fs.readFileSync(global,"utf8")).General,{LastVersion:"1",ProcessPriority:"AboveNormal"});
+  fs.writeFileSync(global,"[General]\nProcessPriority=Normal\n");
+  await obs.configure({level:"leve",use:"live"});
+  assert.equal(parseIni(fs.readFileSync(global,"utf8")).General.ProcessPriority,"Normal");
+});
+test("atalho pede administrador sem estragar o arquivo",t=>{
+  const {base}=setup(t),lnk=path.join(base,"a.lnk"),data=Buffer.alloc(80);
+  data.writeUInt32LE(0x4c,0); data[21]=0x01;
+  fs.writeFileSync(lnk,data);
+  elevateShortcut(lnk);
+  const out=fs.readFileSync(lnk);
+  assert.equal(out[21],0x21);
+  data[21]=0x21;
+  assert.deepEqual(out,data);
+  fs.writeFileSync(lnk,"outra coisa");
+  assert.throws(()=>elevateShortcut(lnk),/atalho/);
 });
 test("leitura do PC responde no Windows",{skip:process.platform!=="win32"},()=>{
   const script=path.resolve(__dirname,"../resources/scripts/obs-facts.ps1");

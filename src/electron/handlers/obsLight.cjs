@@ -9,13 +9,24 @@ const {pipeline}=require("node:stream/promises");
 const {Readable,Transform}=require("node:stream");
 
 const ENTITLEMENT="obs.light_setup";
-// Versão conferida à mão. Para trocar, atualize os três campos com os dados da release oficial.
+// Versões conferidas à mão. Para trocar, atualize os campos com os dados da release oficial.
 const OBS={
   version:"33.0.3",
   url:"https://github.com/obsproject/obs-studio/releases/download/33.0.3/OBS-Studio-33.0.3-Windows-x64.zip",
   size:235774237,
   sha256:"18a68c325adbda6f6082d5281021a8d1e35a6432842800618e8690b71925c107",
 };
+// A partir do 31, o OBS não usa mais o NVENC das NVIDIA Kepler (linhas 600 e 700) e exige driver 551.76.
+// O 30.2.3 aceita o NVENC 11.1, que o último driver dessas placas (47x) ainda oferece.
+const OBS_OLD={
+  version:"30.2.3",
+  url:"https://github.com/obsproject/obs-studio/releases/download/30.2.3/OBS-Studio-30.2.3-Windows.zip",
+  size:158525553,
+  sha256:"c5bf721258f6d8b2342ed39f04e65cdd3a07a9d1300654471d4be91d87fee65b",
+};
+const NEW_DRIVER=551.76, OLD_DRIVER=471.41;
+// O próprio OBS 30 recusa estas NVIDIA, que não têm o codificador de vídeo.
+const NO_NVENC=/\b(?:GT 10[13]0|MX ?\d{3}|(?:6[1-3]|7[1-4]|8[1-4]|9[2-4])[05](?:M|MX|A))\b/i;
 const NEEDED_BYTES=1.2*1024**3;
 const NAME="Raul OBS";
 const MARKER="raul-obs.json";
@@ -23,6 +34,7 @@ const EXE=path.join("bin","64bit","obs64.exe");
 const CONFIG=path.join("config","obs-studio");
 
 const LEVELS={
+  minimo:{height:720,fps:24,bitrate:3000},
   leve:{height:720,fps:30,bitrate:3000},
   equilibrado:{height:720,fps:60,bitrate:4500},
   qualidade:{height:1080,fps:60,bitrate:6000},
@@ -30,6 +42,17 @@ const LEVELS={
 const USES=["live","gravar"];
 const ENCODERS={nvenc:"NVIDIA (NVENC)",amd:"AMD (AMF)",qsv:"Intel (Quick Sync)",x264:"processador"};
 
+// O Windows guarda o driver 551.76 como 31.0.15.5176: valem os cinco últimos números.
+function nvidiaDriver(raw) {
+  const digits=String(raw||"").replace(/\D/g,"");
+  return digits.length<9?null:Number(digits.slice(-5))/100;
+}
+// Pelo driver, e não pelo nome: nenhuma Kepler recebe driver novo o bastante para o OBS atual.
+function pickRelease(info,releases) {
+  const driver=nvidiaDriver(info.nvidiaDriver);
+  return driver!==null && driver<NEW_DRIVER?releases.old:releases.current;
+}
+const major=version=>Number(String(version).split(".")[0]);
 // Palpite pelo nome, só para mostrar antes do download. Depois vale o teste do próprio OBS.
 function guessEncoder(gpus) {
   const names=(gpus||[]).join(" ").toLowerCase();
@@ -49,9 +72,12 @@ function parseIni(text) {
   return out;
 }
 // Os mesmos critérios que o OBS usa para liberar cada codificador.
-function pickEncoder({nvenc,amd,qsv}) {
+function pickEncoder({nvenc,amd,qsv},info={}) {
   const n=parseIni(nvenc);
   if (n.general?.nvenc_supported==="true" && Number(n.h264?.codec_supported)>0) return "nvenc";
+  // O teste do OBS 30 só diz que existe uma NVIDIA. O driver e o modelo completam a resposta.
+  if (Object.values(n).some(a=>a.is_nvidia==="true") && nvidiaDriver(info.nvidiaDriver)>=OLD_DRIVER
+    && (info.gpus||[]).some(g=>/nvidia/i.test(g) && !NO_NVENC.test(g))) return "nvenc";
   if (Object.values(parseIni(amd)).some(a=>a.supports_avc==="true")) return "amd";
   if (Object.values(parseIni(qsv)).some(a=>a.is_intel==="true")) return "qsv";
   return "x264";
@@ -73,7 +99,7 @@ function profileValues({encoder,level,use,screen}) {
     Output:{Mode:"Simple"},
     Video:{
       BaseCX:even(screen.width),BaseCY:even(screen.height),OutputCX:out.width,OutputCY:out.height,
-      FPSType:0,FPSCommon:fps,ScaleType:level==="leve"?"bilinear":"bicubic",ColorFormat:"NV12",
+      FPSType:0,FPSCommon:fps===24?"24 NTSC":fps,ScaleType:["minimo","leve"].includes(level)?"bilinear":"bicubic",ColorFormat:"NV12",
     },
     SimpleOutput:{
       StreamEncoder:encoder,RecEncoder:encoder==="x264"?"x264_lowcpu":encoder,VBitrate:bitrate,ABitrate:160,
@@ -100,8 +126,9 @@ function mergeIni(text,values) {
   }
   return lines.join("\n")+"\n";
 }
-function sceneCollection({screen,monitorId}) {
-  const width=even(screen.width),height=even(screen.height),prev_ver=(33<<24)|3;
+function sceneCollection({screen,monitorId},version=OBS.version) {
+  const [a,b,c]=version.split(".").map(Number);
+  const width=even(screen.width),height=even(screen.height),prev_ver=(a<<24)|(b<<16)|c;
   const source=(name,id,settings)=>({prev_ver,name,uuid:crypto.randomUUID(),id,versioned_id:id,settings});
   // O jogo é copiado na velocidade do vídeo, e não a cada quadro do jogo.
   const game=source("Captura do jogo","game_capture",{capture_mode:"any_fullscreen",limit_framerate:true});
@@ -125,21 +152,27 @@ function writeAtomic(file,text) {
   fs.renameSync(file+".raul",file);
 }
 const read=file=>{ try { return fs.readFileSync(file,"utf8"); } catch (e) { if (e.code==="ENOENT") return ""; throw e; } };
-function writeConfig(root,choice) {
+function writeConfig(root,choice,version=OBS.version) {
   const dir=path.join(root,CONFIG), basic=path.join(dir,"basic"), folder=NAME.replace(" ","_");
   fs.writeFileSync(path.join(root,"portable_mode.txt"),"");
   const ini=path.join(basic,"profiles",folder,"basic.ini");
   writeAtomic(ini,mergeIni(read(ini),profileValues(choice)));
-  const user=path.join(dir,"user.ini"), before=read(user);
+  const old=major(version)<31, global=path.join(dir,"global.ini");
+  // O processador atende o OBS antes dos programas comuns, sem passar na frente do sistema. Se a pessoa mudar, fica.
+  if (!parseIni(read(global)).General?.ProcessPriority) writeAtomic(global,mergeIni(read(global),{General:{ProcessPriority:"AboveNormal"}}));
+  // Sem isto, o OBS 30 oferece a atualização para uma versão que não usa a placa deste PC.
+  if (old) fs.writeFileSync(path.join(root,"disable_updater.txt"),"");
+  // Até o 30, as preferências da pessoa também ficavam no global.ini.
+  const user=old?global:path.join(dir,"user.ini"), before=parseIni(read(user)).Basic;
   // Só na primeira vez: depois, idioma, perfil e cenas escolhidos no OBS são da pessoa.
-  if (!before) writeAtomic(user,mergeIni("",{
+  if (!before) writeAtomic(user,mergeIni(read(user),{
     General:{FirstRun:"true",Language:"pt-BR"},
     Basic:{Profile:NAME,ProfileDir:folder,SceneCollection:NAME,SceneCollectionFile:folder},
   }));
   const scenes=path.join(basic,"scenes",folder+".json");
-  if (!fs.existsSync(scenes)) writeAtomic(scenes,JSON.stringify(sceneCollection(choice),null,2));
+  if (!fs.existsSync(scenes)) writeAtomic(scenes,JSON.stringify(sceneCollection(choice,version),null,2));
   const {encoder,level,use}=choice;
-  writeAtomic(path.join(root,MARKER),JSON.stringify({version:OBS.version,encoder,level,use}));
+  writeAtomic(path.join(root,MARKER),JSON.stringify({version,encoder,level,use}));
 }
 function readMarker(root) {
   try {
@@ -173,10 +206,17 @@ async function extract(dir,signal) {
   const {error}=await capture(tar,["-xf","obs.zip","-C","obs"],{cwd:dir,signal,timeout:600000});
   if (error) { signal.throwIfAborted(); throw Error("Não consegui abrir o pacote do OBS. Confira o espaço em disco e o antivírus."); }
 }
-async function detect(root) {
+async function detect(root,info) {
   const cwd=path.join(root,"bin","64bit");
   const run=async name=>(await capture(path.join(cwd,`obs-${name}-test.exe`),[],{cwd,timeout:15000})).stdout;
-  return pickEncoder({nvenc:await run("nvenc"),amd:await run("amf"),qsv:await run("qsv")});
+  return pickEncoder({nvenc:await run("nvenc"),amd:await run("amf"),qsv:await run("qsv")},info);
+}
+// Marca "Executar como administrador" no atalho: é o que deixa o OBS reservar parte da placa de vídeo.
+function elevateShortcut(file) {
+  const data=fs.readFileSync(file);
+  if (data.length<76 || data.readUInt32LE(0)!==0x4c) throw Error("O atalho do OBS não foi criado direito.");
+  data[21]|=0x20;
+  fs.writeFileSync(file,data);
 }
 // O antivírus costuma segurar a pasta por alguns instantes logo depois da extração.
 async function moveInto(from,to,wait=500) {
@@ -187,8 +227,8 @@ async function moveInto(from,to,wait=500) {
   }
 }
 
-function createObs({root,release=OBS,allowed,facts,measure,fetcher,extractor=extract,detector=detect,trash,shortcut,open,notify=()=>{},freeBytes}) {
-  const state={step:null,received:0,total:release.size};
+function createObs({root,releases={current:OBS,old:OBS_OLD},allowed,facts,measure,fetcher,extractor=extract,detector=detect,trash,shortcut,open,notify=()=>{},freeBytes}) {
+  const state={step:null,received:0,total:releases.current.size};
   let controller=null,working=false;
   const send=change=>{ Object.assign(state,change); notify({...state}); };
   const checkChoice=c=>{ if (!Object.hasOwn(LEVELS,c?.level||"") || !USES.includes(c?.use)) throw Error("Escolha o uso e a qualidade."); };
@@ -201,10 +241,11 @@ function createObs({root,release=OBS,allowed,facts,measure,fetcher,extractor=ext
   }
 
   async function status() {
-    const marker=readMarker(root),info=await facts();
+    const marker=readMarker(root),info=await facts(),release=pickRelease(info,releases);
     const encoder=marker?.encoder||guessEncoder(info.gpus);
     const output=Object.fromEntries(Object.entries(LEVELS).map(([id,l])=>[id,{...outputSize(info.screen,l.height),fps:l.fps,bitrate:l.bitrate}]));
-    return {ok:true,allowed:allowed(),version:release.version,size:release.size,installed:marker,encoder,encoderName:ENCODERS[encoder],
+    return {ok:true,allowed:allowed(),version:release.version,size:release.size,old:release===releases.old,driver:nvidiaDriver(info.nvidiaDriver),
+      installed:marker,wrongVersion:Boolean(marker) && (major(marker.version)<31)!==(major(release.version)<31),encoder,encoderName:ENCODERS[encoder],
       gpu:(info.gpus||[]).join(" + "),ramMb:Math.round(info.ramGb*1024),running:info.running,levels:output,recommended:recommend({...info,encoder}),folder:root,progress:{...state}};
   }
   const install=choice=>exclusive(async()=>{
@@ -213,12 +254,12 @@ function createObs({root,release=OBS,allowed,facts,measure,fetcher,extractor=ext
     const parent=path.dirname(root);
     fs.mkdirSync(parent,{recursive:true});
     if (await freeBytes(parent)<NEEDED_BYTES) throw Error("Faltam 1,2 GB livres no disco do Windows para baixar e instalar o OBS.");
-    const info=await facts();
+    const info=await facts(),release=pickRelease(info,releases);
     controller=new AbortController();
     const {signal}=controller;
     const dir=fs.mkdtempSync(path.join(parent,".raul-obs-"));
     try {
-      send({step:"download",received:0});
+      send({step:"download",received:0,total:release.size});
       let last=0;
       await download({release,file:path.join(dir,"obs.zip"),fetcher,signal,onProgress:received=>{
         state.received=received;
@@ -230,9 +271,9 @@ function createObs({root,release=OBS,allowed,facts,measure,fetcher,extractor=ext
       await extractor(dir,signal);
       if (!fs.existsSync(path.join(fresh,EXE))) throw Error("O pacote do OBS veio sem o programa. Tente de novo.");
       send({step:"configure"});
-      const encoder=await detector(fresh);
+      const encoder=await detector(fresh,info);
       signal.throwIfAborted();
-      writeConfig(fresh,{...info,encoder,level:choice.level,use:choice.use});
+      writeConfig(fresh,{...info,encoder,level:choice.level,use:choice.use},release.version);
       await moveInto(fresh,root);
       const linked=await shortcut(path.join(root,EXE));
       return {ok:true,encoder,shortcut:linked};
@@ -252,7 +293,7 @@ function createObs({root,release=OBS,allowed,facts,measure,fetcher,extractor=ext
     if (!marker) throw Error("Instale o OBS leve primeiro.");
     const info=await facts();
     closed(info);
-    writeConfig(root,{...info,encoder:marker.encoder,level:choice.level,use:choice.use});
+    writeConfig(root,{...info,encoder:marker.encoder,level:choice.level,use:choice.use},marker.version);
     return {ok:true};
   });
   const launch=()=>exclusive(async()=>{
@@ -286,7 +327,11 @@ function registerObsLight(ipcMain,getWin) {
     const {checkEntitlement}=require("./entitlements.cjs");
     const root=path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),"AppData","Local"),NAME);
     const desktop=()=>path.join(app.getPath("desktop"),"OBS leve.lnk");
-    const link=(file,exe)=>shell.writeShortcutLink(file,"create",{target:exe,cwd:path.dirname(exe),description:"OBS Studio com a configuração leve do painel",icon:exe,iconIndex:0});
+    const link=(file,exe)=>{
+      if (!shell.writeShortcutLink(file,"create",{target:exe,cwd:path.dirname(exe),description:"OBS Studio com a configuração leve do painel",icon:exe,iconIndex:0})) return false;
+      elevateShortcut(file);
+      return true;
+    };
     const script=async name=>{
       const res=await runPowerShell(name,["-Root",root],{timeoutMs:20000}).promise;
       let data;
@@ -303,12 +348,12 @@ function registerObsLight(ipcMain,getWin) {
       fetcher:(url,options)=>net.fetch(url,options),
       notify:data=>{ const win=getWin(); if (win && !win.isDestroyed()) win.webContents.send("obs:progress",data); },
       shortcut:async exe=>{ try { return !fs.existsSync(desktop()) && link(desktop(),exe); } catch (_) { return false; } },
-      // Pelo Explorer, o OBS abre sem herdar o administrador do painel.
       open:async exe=>{
         const file=path.join(root,"Abrir OBS leve.lnk");
-        if (!fs.existsSync(file) && !link(file,exe)) throw Error("O Windows não deixou abrir o OBS.");
-        const {spawn}=require("node:child_process");
-        spawn(path.join(process.env.SystemRoot||"C:\\Windows","explorer.exe"),[file],{detached:true,stdio:"ignore"}).on("error",()=>{}).unref();
+        // Refeito sempre: os atalhos das versões antigas do painel não pediam administrador.
+        if (!link(file,exe)) throw Error("O Windows não deixou abrir o OBS.");
+        const failed=await shell.openPath(file);
+        if (failed) throw Error("O OBS não abriu. Ele precisa da permissão de administrador: tente de novo e clique em Sim.");
       },
       trash:async dir=>{
         await shell.trashItem(dir);
@@ -328,4 +373,4 @@ function registerObsLight(ipcMain,getWin) {
   handle("obs:remove",data=>get().remove(data.confirmed));
   handle("obs:cancel",()=>get().cancel());
 }
-module.exports={registerObsLight,createObs,OBS,LEVELS,EXE,guessEncoder,pickEncoder,recommend,outputSize,mergeIni,parseIni,sceneCollection,writeConfig,extract,detect};
+module.exports={registerObsLight,createObs,OBS,OBS_OLD,nvidiaDriver,pickRelease,elevateShortcut,LEVELS,EXE,guessEncoder,pickEncoder,recommend,outputSize,mergeIni,parseIni,sceneCollection,writeConfig,extract,detect};

@@ -2,7 +2,7 @@
 name: OBS leve
 on:
   pull_request:
-    paths: [src/electron/handlers/obsLight.cjs, resources/scripts/obs-facts.ps1, tests/obs-real.cjs, tests/obs-remote.cjs, .github/workflows/obs.yml]
+    paths: [src/electron/handlers/obsLight.cjs, resources/scripts/obs-facts.ps1, resources/scripts/obs-usage.ps1, tests/obs-real.cjs, tests/obs-remote.cjs, .github/workflows/obs.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,8 +10,13 @@ jobs:
   prova:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [atual, antigo]
     env:
       OBS_SHOT: obs.png
+      OBS_DRIVER: ${{ matrix.driver }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,7 +25,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tela-do-obs
+          name: tela-do-obs-${{ matrix.driver }}
           path: obs.png
           if-no-files-found: ignore
           retention-days: 14
