@@ -2,7 +2,7 @@
 name: OBS leve
 on:
   pull_request:
-    paths: [src/electron/handlers/obsLight.cjs, resources/scripts/obs-facts.ps1, tests/obs-real.cjs, .github/workflows/obs.yml]
+    paths: [src/electron/handlers/obsLight.cjs, resources/scripts/obs-facts.ps1, tests/obs-real.cjs, tests/obs-remote.cjs, .github/workflows/obs.yml]
   workflow_dispatch:
 permissions:
   contents: read
