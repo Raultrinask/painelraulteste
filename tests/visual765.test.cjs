@@ -30,3 +30,12 @@ test("IP oculto não chega ao HTML e começa borrado",()=>{
   assert.match(page,/\[hideIp, setHideIp\] = useState\(true\)/);
   assert.match(page,/hideAll=\{hideIp && !dnsConfirmed\}/);
 });
+test("diálogos das páginas são montados fora da área que rola",()=>{
+  const root=path.resolve(__dirname,"../src");
+  const files=fs.readdirSync(path.join(root,"pages")).filter(f=>f.endsWith(".jsx")).map(f=>path.join(root,"pages",f));
+  files.push(path.join(root,"components/ProgressModal.jsx"),path.join(root,"components/ConfirmDialog.jsx"));
+  for(const file of files){
+    const src=fs.readFileSync(file,"utf8");
+    if(/fixed inset-0/.test(src))assert.match(src,/<ModalPortal|createPortal\(/,path.basename(file)+" abre um diálogo preso à rolagem da página");
+  }
+});

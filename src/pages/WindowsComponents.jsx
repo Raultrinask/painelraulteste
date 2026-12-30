@@ -1,4 +1,5 @@
 import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
+import ModalPortal from "../components/ModalPortal.jsx";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   PackageCheck,
@@ -533,7 +534,8 @@ export default function WindowsComponents() {
           E. MODAL DE CONFIRMAÇÃO DE INSTALAÇÃO
           ==================================================================== */}
       {showConfirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 modal-backdrop animate-fade-in">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 modal-backdrop animate-fade-in">
           <div className="w-full max-w-md rounded-2xl bg-[#12101E] border border-[#24203D] p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#7A6CEB]/20 border border-[#7A6CEB]/40 flex items-center justify-center text-[#A78BFA] shrink-0">
@@ -580,6 +582,7 @@ export default function WindowsComponents() {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );
