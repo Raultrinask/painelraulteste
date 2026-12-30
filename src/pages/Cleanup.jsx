@@ -2,6 +2,7 @@ import TabLoading from "../components/TabLoading.jsx";
 import React, { useEffect, useMemo, useState } from "react";
 import { useSystemStore } from "../store/systemStore";
 import Check from "../components/Check.jsx";
+import ModalPortal from "../components/ModalPortal.jsx";
 import { formatBytes } from "../lib/formatters.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 
@@ -202,6 +203,9 @@ export default function Cleanup() {
   const [showLogDock, setShowLogDock] = useState(false);
 
   useEscapeKey(showConfirm, () => setShowConfirm(false));
+  const confirmRef = React.useRef(null);
+  // Tira o foco do botão "Executar Limpeza", que fica atrás da confirmação.
+  useEffect(() => { if (showConfirm) confirmRef.current?.focus(); }, [showConfirm]);
   const logContainerRef = React.useRef(null);
   const [log, setLog] = useState("");
   const [error, setError] = useState(null);
@@ -917,15 +921,18 @@ const selectedBytes = useMemo(() => {
 
       {/* MODAL DE CONFIRMAÇÃO ESTILIZADO COM CHECKLIST */}
       {showConfirm && (
+        <ModalPortal>
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/80 animate-fade-in p-4"
+          className="fixed inset-0 z-[10000] grid place-items-center bg-black/80 animate-fade-in p-4"
           onClick={() => setShowConfirm(false)}
         >
           <div
+            ref={confirmRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Confirmar Limpeza"
-            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0f0e18] p-6 shadow-2xl"
+            className="outline-none w-full max-w-lg rounded-2xl border border-white/10 bg-[#0f0e18] p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
               <div className="flex items-start gap-4 mb-4">
@@ -960,7 +967,7 @@ const selectedBytes = useMemo(() => {
 
               {/* Resumo de espaço */}
               <div className="mb-4 flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-xs">
-                <span className="text-slate-400">Total selecionado: <strong className="text-white">{selected.size} item(ns)</strong></span>
+                <span className="text-slate-400">Total selecionado: <strong className="text-white">{selected.size} {selected.size === 1 ? "item" : "itens"}</strong></span>
                 <span className="font-semibold text-emerald-400 font-mono text-sm">{formatBytes(selectedBytes)}</span>
               </div>
 
@@ -986,6 +993,7 @@ const selectedBytes = useMemo(() => {
               </div>
             </div>
           </div>
+        </ModalPortal>
       )}
 
       <style>{`

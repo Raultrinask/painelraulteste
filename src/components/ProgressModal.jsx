@@ -1,5 +1,6 @@
 ﻿import React from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
+import ModalPortal from "./ModalPortal.jsx";
 
 // ============================================================
 // PROGRESS MODAL — com classificação real de resultados
@@ -73,6 +74,7 @@ export default function ProgressModal({ open, title, items, log, onClose, onCanc
   const hasIssues = counts.fail + counts.skipped + counts.permission + counts.timeout > 0;
 
   return (
+    <ModalPortal within=".main-shell">
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-black/80 animate-fade-in"
       onClick={canClose && onClose ? onClose : undefined}
@@ -159,5 +161,6 @@ export default function ProgressModal({ open, title, items, log, onClose, onCanc
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 }
