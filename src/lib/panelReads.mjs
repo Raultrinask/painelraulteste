@@ -6,7 +6,7 @@ const ttl = new Map([
   ["network:get-details",6000], ["network:get-adapters",6000],
   ["hardware:info", 60000], ["apps:list", 25000], ["services:list", 15000],
   ["drivers:scan", 45000], ["components:list", 30000], ["uninstaller:scan", 25000],
-  ["system:bios-diagnostics", 45000], ["disk:list", 15000], ["power_manager:getPlans", 5000],
+  ["system:bios-diagnostics", 45000], ["disk:list", 15000], ["disk:kinds", 15000], ["power_manager:getPlans", 5000],
   ["optimization:hardwareStatus", 10000], ["disk:reservedStorageStatus", 10000],
 ]);
 const slots = new Map();
