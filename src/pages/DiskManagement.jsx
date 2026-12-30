@@ -2,6 +2,7 @@ import { panelRead, dropRead, peekPanelRead } from "../lib/panelReads.mjs";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { HardDrive, RefreshCw, Zap, ShieldCheck, Activity, AlertTriangle, Sparkles } from "lucide-react";
 import { usageLevel, DISK_LABEL } from "../lib/usageLevel.mjs";
+import { withKinds } from "../lib/diskKinds.mjs";
 import TabLoading from "../components/TabLoading.jsx";
 import { useTabReady } from "../hooks/useTabReady.js";
 import { useSystemStore } from "../store/systemStore";
@@ -30,6 +31,8 @@ export default function DiskManagement() {
   const cachedDisks = peekPanelRead("disk:list");
   const initialDisks = Array.isArray(cachedDisks) ? cachedDisks : cachedDisks?.drives || cachedDisks?.data || [];
   const [drives, setDrives] = useState(initialDisks);
+  const [kinds, setKinds] = useState(() => peekPanelRead("disk:kinds")?.drives || null);
+  const [readingKinds, setReadingKinds] = useState(true);
   const [loadingDrives, setLoadingDrives] = useState(false);
   const [selectedDisk, setSelectedDisk] = useState(null);
   const [systemStatuses, setSystemStatuses] = useState({});
@@ -108,8 +111,19 @@ export default function DiskManagement() {
     }
   }, [loadReservedStorage]);
 
+  const loadKinds = useCallback(async (force = false) => {
+    if (!window.api?.invoke) return;
+    if (isMountedRef.current) setReadingKinds(true);
+    const res = await panelRead("disk:kinds", undefined, force).catch(() => null);
+    if (!isMountedRef.current) return;
+    setKinds(res?.ok ? res.drives : null);
+    setReadingKinds(false);
+  }, []);
+
   const loadDrives = useCallback(async (force = false) => {
     if (!window.api?.invoke) return;
+    // O tipo chega por conta própria: a lista nunca espera por ele.
+    loadKinds(force);
     if (isMountedRef.current) setLoadingDrives(true);
     try {
       const resp = await panelRead("disk:list", force ? { force: true } : undefined,force);
@@ -125,7 +139,7 @@ export default function DiskManagement() {
     } finally {
       if (isMountedRef.current) setLoadingDrives(false);
     }
-  }, []);
+  }, [loadKinds]);
 
   const { ready: tabReady } = useTabReady("disks", async () => {
     await Promise.allSettled([
@@ -174,6 +188,8 @@ export default function DiskManagement() {
     }
   };
 
+  const units = withKinds(drives, kinds);
+
   if (!tabReady) {
     return (
       <TabLoading
@@ -216,10 +232,10 @@ export default function DiskManagement() {
             <div className="space-y-3">
               {[1, 2, 3].map(i => <div key={i} className="h-24 rounded-xl bg-ink-900/50 animate-pulse" />)}
             </div>
-          ) : drives.length === 0 ? (
+          ) : units.length === 0 ? (
             <p className="text-xs text-steel-500 italic px-1">Nenhuma unidade encontrada</p>
           ) : (
-            drives.map((d, idx) => {
+            units.map((d, idx) => {
               const total = Number(d.SizeGB) || 0;
               const free = Number(d.FreeGB) || 0;
               const usedPct = total > 0 ? Math.round(((total - free) / total) * 100) : 0;
@@ -233,9 +249,20 @@ export default function DiskManagement() {
                   }`}
                 >
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm font-bold text-white">{d.DeviceID}</span>
-                    <span className="text-[10px] text-steel-500">{d.VolumeName || "Local"}</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm font-bold text-white">{d.DeviceID}</span>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-ink-700 bg-ink-800 text-white whitespace-nowrap">
+                        {d.kind?.label || (readingKinds ? "Lendo tipo…" : "Não identificado")}
+                      </span>
+                    </span>
+                    <span className="text-[10px] text-steel-500 truncate ml-2">{d.VolumeName || "Local"}</span>
                   </div>
+                  {d.kind && (d.kind.model || d.kind.disk != null || d.kind.note) && (
+                    <div className="text-[11px] text-steel-500 mb-2">
+                      <p className="truncate" title={d.kind.model}>{[d.kind.disk != null && `Disco ${d.kind.disk}`, d.kind.model].filter(Boolean).join(" · ")}</p>
+                      {d.kind.note && <p>{d.kind.note}</p>}
+                    </div>
+                  )}
                   <div className="h-2 rounded-full bg-ink-800 overflow-hidden">
                     <div
                       className="usage-bar h-full rounded-full transition-all duration-500"

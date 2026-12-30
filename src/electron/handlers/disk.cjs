@@ -85,6 +85,8 @@ function registerDiskHandlers(ipcMain) {
     }
   });
 
+  require("./diskKinds.cjs").registerDiskKinds(ipcMain);
+
   const reserve = require("./reservedStorage.cjs");
   ipcMain.handle("disk:reservedStorageStatus", () => reserve.status());
   ipcMain.handle("disk:setReservedStorage", (_event, args) => reserve.change(args?.enable));

@@ -149,6 +149,7 @@ const validInvokeChannels = new Set([
   "system:log",
   "system:isAdmin",
   "disk:list",
+  "disk:kinds",
   "disk:defrag",
   "disk:reservedStorageStatus",
   "disk:setReservedStorage",
