@@ -3,7 +3,9 @@
 const DEFAULT_SERVER_URL = "https://raul-otimizacao.raul-otimizacao-cloudflare.workers.dev";
 
 const clean = (url) => url.replace(/\/+$/, "");
-const API_URL = clean(process.env.RAUL_API_URL || process.env.RAUL_PORTAL_API || DEFAULT_SERVER_URL);
-const SITE_URL = clean(process.env.RAUL_PORTAL_URL || API_URL);
+// O aplicativo distribuído só envia credenciais ao serviço oficial.
+const packaged = Boolean(process.versions.electron && require("electron").app.isPackaged);
+const API_URL = packaged ? DEFAULT_SERVER_URL : clean(process.env.RAUL_API_URL || process.env.RAUL_PORTAL_API || DEFAULT_SERVER_URL);
+const SITE_URL = packaged ? DEFAULT_SERVER_URL : clean(process.env.RAUL_PORTAL_URL || API_URL);
 
 module.exports = { API_URL, SITE_URL };

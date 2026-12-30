@@ -193,7 +193,11 @@ test("Windows: desinstala, acha as sobras, remove o que foi marcado e restaura o
     assert.equal(has(`${vendor}\\${name}`), false);
     assert.equal(has(runKey, "/v", tag), false);
 
+    const forged = path.join(userData, "desinstalador-copias", "20991231-235959-abcdef");
+    fs.mkdirSync(forged, { recursive: true });
+    fs.writeFileSync(path.join(forged, "info.json"), JSON.stringify({ program: "fora da pasta protegida" }));
     const backups = await call("backups");
+    assert.equal(backups.items.some(b => b.id === path.basename(forged)), false);
     assert.equal(backups.items[0].program, name);
     const restored = await call("restore-registry", { id: backups.items[0].id, confirmed: true });
     assert.equal(restored.ok, true, JSON.stringify(restored));
@@ -210,6 +214,9 @@ test("Windows: desinstala, acha as sobras, remove o que foi marcado e restaura o
     assert.equal(all.ok, true, JSON.stringify(all));
     assert.equal(has(uninstallKey), false);
   } finally {
+    const profile = require("node:crypto").createHash("sha256").update(userData).digest("hex");
+    const root = await require("../src/electron/handlers/backupManager.cjs").uninstallerDirectory(profile).catch(() => null);
+    if (root) fs.rmSync(root, { recursive: true, force: true });
     for (const key of [uninstallKey, vendor]) { try { reg("delete", key, "/f"); } catch (_) {} }
     try { reg("delete", runKey, "/v", tag, "/f"); } catch (_) {}
     for (const target of [install, data, neighbour, userData, lnk]) fs.rmSync(target, { recursive: true, force: true });

@@ -6,28 +6,15 @@ let cachedPowerShellPath = null;
 function getPowerShellPath() {
   if (cachedPowerShellPath) return cachedPowerShellPath;
 
-  const windowsRoot = process.env.SystemRoot || process.env.WINDIR;
-
-  if (windowsRoot) {
-    const candidates = [
-      path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
-    ];
-
-    if (process.arch === "ia32" && process.env.PROCESSOR_ARCHITEW6432) {
-      candidates.unshift(
-        path.join(windowsRoot, "Sysnative", "WindowsPowerShell", "v1.0", "powershell.exe")
-      );
-    }
-
-    const executable = candidates.find((candidate) => fs.existsSync(candidate));
-    if (executable) {
-      cachedPowerShellPath = executable;
-      return executable;
-    }
-  }
-
-  cachedPowerShellPath = "powershell.exe";
-  return cachedPowerShellPath;
+  if (process.platform !== "win32") return "powershell.exe";
+  // O link SystemRoot do kernel independe das variáveis herdadas e do PATH.
+  const system = process.arch === "ia32" ? "SysWOW64" : "System32";
+  const exe = fs.realpathSync.native(
+    String.raw`\\?\GLOBALROOT\SystemRoot` + "\\" + system + String.raw`\WindowsPowerShell\v1.0\powershell.exe`
+  );
+  if (!path.isAbsolute(exe) || !fs.statSync(exe).isFile()) throw new Error("PowerShell do Windows indisponível.");
+  cachedPowerShellPath = exe;
+  return exe;
 }
 
 // O processo elevado recebe o código em memória, sem reabrir scripts temporários.

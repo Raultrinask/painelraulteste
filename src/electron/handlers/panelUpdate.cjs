@@ -223,7 +223,7 @@ async function downloadLatest(app, getWin) {
 
 // Mantenha o arquivo aberto sem compartilhamento de escrita ou exclusão até
 // o Windows criar o processo. Painel assinado só aceita instalador com o mesmo
-// certificado. Enquanto o painel não tiver assinatura, vale o SHA-256 publicado.
+// certificado.
 async function launchVerifiedInstaller(file, digest, size, panelExe = process.execPath) {
   const shell = getPowerShellPath();
   if (process.platform !== "win32" || !path.isAbsolute(shell)) {
@@ -245,9 +245,7 @@ async function launchVerifiedInstaller(file, digest, size, panelExe = process.ex
       }
       $panel = Get-AuthenticodeSignature -LiteralPath $env:RAUL_UPDATE_APP
       $setup = Get-AuthenticodeSignature -LiteralPath $file
-      if ($panel.Status -eq 'NotSigned') {
-        if ($setup.Status -notin @('NotSigned', 'Valid')) { throw 'Assinatura inválida' }
-      } elseif ($panel.Status -ne 'Valid' -or $setup.Status -ne 'Valid' -or
+      if ($panel.Status -ne 'Valid' -or $setup.Status -ne 'Valid' -or
           !$panel.SignerCertificate -or !$setup.SignerCertificate -or
           $panel.SignerCertificate.GetRawCertDataString() -ne $setup.SignerCertificate.GetRawCertDataString()) {
         throw 'Assinatura inválida'
@@ -266,6 +264,16 @@ async function launchVerifiedInstaller(file, digest, size, panelExe = process.ex
   if (stdout.trim() !== "STARTED") throw new Error("O Windows não confirmou a instalação.");
 }
 
+async function signedPanel(app) {
+  if (!app.isPackaged || process.platform !== "win32") return false;
+  try {
+    const { stdout } = await execFile(getPowerShellPath(), ["-NoProfile", "-NonInteractive", "-Command",
+      "(Get-AuthenticodeSignature -LiteralPath $env:RAUL_PANEL_EXE -ErrorAction Stop).Status.ToString()"],
+      { windowsHide: true, timeout: 10000, env: { ...process.env, RAUL_PANEL_EXE: process.execPath } });
+    return stdout.trim() === "Valid";
+  } catch { return false; }
+}
+
 function registerPanelUpdateHandlers(ipcMain, app, getWin) {
   ipcMain.handle("panel-update:check", async () => {
     const current = currentVersion(app);
@@ -277,6 +285,7 @@ function registerPanelUpdateHandlers(ipcMain, app, getWin) {
         ok: true,
         current,
         latest,
+        manualOnly: Boolean(latest && !(await signedPanel(app))),
         updateAvailable: Boolean(latest && compareVersions(latest.version, current) > 0 && latest.installer),
         updateBlocked: Boolean(latest && compareVersions(latest.version, current) > 0 && !latest.installer),
         currentNotes: currentRelease ? String(currentRelease.body || "").slice(0, 20000) : null,

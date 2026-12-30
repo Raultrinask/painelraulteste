@@ -11,7 +11,7 @@ const { execFile } = require("child_process");
 const util = require("util");
 const fs = require("fs");
 const path = require("path");
-const os = require("os");
+const { checkEntitlement } = require("./entitlements.cjs");
 const { Readable } = require("stream");
 const { pipeline } = require("stream/promises");
 const { getPowerShellPath } = require("./_powershell.cjs");
@@ -103,17 +103,6 @@ const COMPONENTS_CATALOG = [
     estimatedSize: "1 MB",
   },
 ];
-
-// Diretório temporário para downloads e extrações
-function getComponentsTempDir() {
-  const dir = path.join(os.tmpdir(), "raul-components");
-  if (!fs.existsSync(dir)) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-    } catch (_) {}
-  }
-  return dir;
-}
 
 // ============================================================
 // 1. DETECÇÃO REAL DE STATUS DE INSTALAÇÃO NO WINDOWS
@@ -207,13 +196,13 @@ async function detectInstalledComponents() {
   }
 }
 
-async function verifyAuthenticodeSignature(filePath) {
+async function verifyAuthenticodeSignature(filePath, openAL = false) {
   try {
     const psCmd = `
       $sig = Get-AuthenticodeSignature -LiteralPath $env:RAUL_SIG_PATH -ErrorAction Stop
       [pscustomobject]@{
         status = [string]$sig.Status
-        signer = if ($sig.SignerCertificate) { [string]$sig.SignerCertificate.Subject } else { "" }
+        signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.GetNameInfo('SimpleName', $false) } else { "" }
       } | ConvertTo-Json -Compress
     `;
     const { stdout } = await execFileAsync(
@@ -222,7 +211,8 @@ async function verifyAuthenticodeSignature(filePath) {
       { windowsHide: true, timeout: 10_000, env: { ...process.env, RAUL_SIG_PATH: filePath } }
     );
     const res = JSON.parse(String(stdout || "{}").trim());
-    return { valid: res.status === "Valid", status: res.status || "Unknown", signer: res.signer || "" };
+    const trusted = openAL ? ["Creative Technology Ltd.", "Creative Labs, Inc."] : ["Microsoft Corporation", "Microsoft Windows"];
+    return { valid: res.status === "Valid" && trusted.includes(res.signer), status: res.status || "Unknown", signer: res.signer || "" };
   } catch (err) {
     return { valid: false, status: "Error", signer: "", error: err?.message || String(err) };
   }
@@ -238,9 +228,11 @@ async function downloadComponentFile(url, destPath, onProgress) {
   }
 
   const totalBytes = parseInt(res.headers.get("content-length") || "0", 10);
+  const limit = 256 * 1024 * 1024;
+  if (!res.url.startsWith("https://") || !res.body || totalBytes > limit) throw new Error("Download inseguro ou grande demais.");
   let downloadedBytes = 0;
 
-  const fileStream = fs.createWriteStream(destPath);
+  const fileStream = fs.createWriteStream(destPath, { flags: "wx" });
   const reader = res.body.getReader();
 
   const customReadable = new Readable({
@@ -251,6 +243,10 @@ async function downloadComponentFile(url, destPath, onProgress) {
           this.push(null);
         } else {
           downloadedBytes += value.length;
+          if (downloadedBytes > limit) {
+            await reader.cancel();
+            throw new Error("Download excedeu 256 MiB.");
+          }
           if (typeof onProgress === "function") {
             const percent = totalBytes > 0 ? Math.round((downloadedBytes / totalBytes) * 100) : 50;
             onProgress(percent, downloadedBytes, totalBytes);
@@ -279,7 +275,7 @@ async function installSingleComponent(component, tempDir, notifyProgress) {
     notifyProgress(component.id, "downloading", Math.min(85, Math.max(10, percent)), `Baixando… ${percent}%`);
   });
 
-  if (!component.installType || component.installType === "directx_archive") {
+  if (component.installType !== "zip_installer") {
     const sigCheck = await verifyAuthenticodeSignature(filePath);
     if (!sigCheck.valid) {
       await fs.promises.unlink(filePath).catch(() => {});
@@ -309,7 +305,16 @@ async function installSingleComponent(component, tempDir, notifyProgress) {
     const extractDir = path.join(tempDir, "openal_extracted");
     await fs.promises.mkdir(extractDir, { recursive: true });
 
-    const psUnzip = `Expand-Archive -LiteralPath $env:RAUL_ZIP_PATH -DestinationPath $env:RAUL_EXTRACT_DIR -Force`;
+    const psUnzip = `
+      $ErrorActionPreference = 'Stop'
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $zip = [IO.Compression.ZipFile]::OpenRead($env:RAUL_ZIP_PATH)
+      try {
+        $entry = $zip.GetEntry('oalinst.exe')
+        if (!$entry -or $entry.Length -gt 32MB) { throw 'Pacote OpenAL inválido.' }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $env:RAUL_EXTRACT_DIR 'oalinst.exe'))
+      } finally { $zip.Dispose() }
+    `;
     await execFileAsync(
       getPowerShellPath(),
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psUnzip],
@@ -324,6 +329,9 @@ async function installSingleComponent(component, tempDir, notifyProgress) {
     if (!fs.existsSync(binaryPath)) {
       throw new Error(`Instalador ${component.installerBinary} não encontrado após descompactação.`);
     }
+    if (!(await verifyAuthenticodeSignature(binaryPath, true)).valid) {
+      throw new Error("Assinatura da Creative não confirmada. Instalação do OpenAL bloqueada.");
+    }
     await execFileAsync(binaryPath, component.installArgs || ["/s"], { windowsHide: true, timeout: 60_000 });
   } else {
     await execFileAsync(filePath, component.installArgs || ["/install", "/quiet", "/norestart"], {
@@ -331,8 +339,6 @@ async function installSingleComponent(component, tempDir, notifyProgress) {
       timeout: 180_000,
     });
   }
-
-  notifyProgress(component.id, "done", 100, `${component.name} instalado com sucesso!`);
 }
 
 // ============================================================
@@ -349,6 +355,7 @@ module.exports = {
       return { ok: true, components };
     });
 
+    let installing = false;
     // Instalação de lista de componentes selecionados
     ipcMain.handle("components:install", async (event, payload = {}) => {
       const ids = Array.isArray(payload.componentIds) ? payload.componentIds : [];
@@ -356,7 +363,21 @@ module.exports = {
         return { ok: false, error: "Nenhum componente selecionado para instalação." };
       }
 
-      const tempDir = getComponentsTempDir();
+      if (ids.some(id => !COMPONENTS_CATALOG.some(c => c.id === id))) return { ok: false, error: "Componente desconhecido." };
+      const app = process.versions.electron ? require("electron").app : undefined;
+      if (checkEntitlement("components.advanced_management", app)?.allowed !== true) {
+        return { ok: false, vipRequired: true, error: "A instalação de componentes requer VIP." };
+      }
+      if (installing) return { ok: false, error: "Instalação em andamento." };
+      installing = true;
+      try {
+        return await installBatch(event, new Set(ids));
+      } finally {
+        installing = false;
+      }
+    });
+
+    async function installBatch(event, ids) {
       const results = [];
 
       const notifyProgress = (componentId, stage, percent, message) => {
@@ -373,20 +394,32 @@ module.exports = {
         const comp = COMPONENTS_CATALOG.find((c) => c.id === id);
         if (!comp) continue;
 
+        let tempDir;
         try {
+          tempDir = await require("./backupManager.cjs").createComponentDirectory();
           await installSingleComponent(comp, tempDir, notifyProgress);
           results.push({ id, ok: true, name: comp.name });
         } catch (err) {
           console.error(`[Component Install Error: ${id}]`, err);
           notifyProgress(id, "error", 100, `Erro ao instalar ${comp.name}: ${err?.message || err}`);
           results.push({ id, ok: false, name: comp.name, error: err?.message || String(err) });
+        } finally {
+          if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true, maxRetries: 3 })
+            .catch(err => console.warn("Falha ao limpar o instalador", err.code));
         }
       }
 
       // Re-verifica status após instalação
       const updatedComponents = await detectInstalledComponents();
-      return { ok: true, results, components: updatedComponents };
-    });
+      for (const result of results) {
+        if (!result.ok) continue;
+        result.ok = updatedComponents.some(c => c.id === result.id && c.isInstalled);
+        if (!result.ok) result.error = "Instalação não confirmada. Verifique se há reinicialização pendente.";
+        notifyProgress(result.id, result.ok ? "done" : "error", 100, result.error || result.name + " instalado.");
+      }
+      const error = results.filter(r => !r.ok).map(r => r.name + ": " + r.error).join(" ");
+      return { ok: !error, error, results, components: updatedComponents };
+    }
 
     // Verificação rápida
     ipcMain.handle("components:verify", async () => {
