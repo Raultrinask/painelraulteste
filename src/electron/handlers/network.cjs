@@ -6,7 +6,9 @@ const os = require("os");
 const net = require("net");
 const { Resolver } = require("dns").promises;
 const execPromise = util.promisify(execFile);
-const { getPowerShellPath, runElevatedNetworkScript } = require("./_powershell.cjs");
+const { getPowerShellPath } = require("./_powershell.cjs");
+const { runScript, runAsAdmin, isAdmin } = require("./_adminShell.cjs");
+const tools = require("./networkTools.cjs");
 
 let checkEntitlement = null;
 try {
@@ -175,34 +177,13 @@ function writeDnsAuditLog(entry, app) {
   }
 }
 
-// Execução segura de scripts PowerShell com elevação sob demanda (Verb RunAs)
-async function executePowerShellScriptSafe(psScript) {
-  try {
-    const { stdout } = await execPromise(
-      getPowerShellPath(),
-      ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript],
-      { windowsHide: true, maxBuffer: 2 * 1024 * 1024, timeout: 12000 }
-    );
-    return stdout;
-  } catch (directErr) {
-    const msg = String(directErr?.stderr || directErr?.stdout || directErr?.message || "");
-    const isPermissionError = /access is denied|acesso negado|administrat|permiss|recurso CIM|PermissionDenied|requires elevation|requer eleva/i.test(msg);
-    if (!isPermissionError) {
-      throw directErr;
-    }
-
-    return runElevatedNetworkScript(psScript, 15000);
-  }
-}
-
 // Reversão de segurança da configuração de DNS
 const dnsBackup = require("./dnsBackup.cjs");
 
 async function rollbackDnsConfig(index, backup) {
   try {
-    const output = await executePowerShellScriptSafe(dnsBackup.restore(index,backup));
+    const output = await runAsAdmin(dnsBackup.restore(index,backup) + tools.FLUSH_QUIET);
     if (!JSON.parse(output).ok) throw new Error();
-    await execPromise("ipconfig", ["/flushdns"], {windowsHide:true, timeout:8000}).catch(()=>{});
   } catch {
     throw new Error("Falha ao confirmar a restauração. Verifique o adaptador e use Restaurar DNS anterior.");
   }
@@ -282,6 +263,7 @@ module.exports = {
 
       inFlightNetworkDetails = (async () => {
         const psScript = `
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
         $ErrorActionPreference = 'SilentlyContinue'
         $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
         $ifIndex = if ($route) { [int]$route.InterfaceIndex } else {
@@ -386,6 +368,7 @@ module.exports = {
     // ========================================================
     async function getAdapters() {
       const psScript = `
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
         $ErrorActionPreference = 'SilentlyContinue'
         $defaultRoute = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
         $adapters = @(Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object {
@@ -667,7 +650,7 @@ module.exports = {
       const serverListStr = serversToApply.map((s) => `'${s}'`).join(", ");
       const ipv6ListStr = ipv6ServersToApply.map(s => "'" + s + "'").join(", ");
       try {
-        const snapshot = await executePowerShellScriptSafe(dnsBackup.capture(ifIndex));
+        const snapshot = await runScript(dnsBackup.capture(ifIndex));
         const backup = JSON.parse(snapshot);
         const backupFile = path.join(getBackupDir(resolvedApp), `backup_if_${ifIndex}.json`);
         const family = DNS_PROVIDERS.find(p=>p.id==="opendns-family");
@@ -687,15 +670,26 @@ module.exports = {
 
         $appliedV6 = @(Get-DnsClientServerAddress -InterfaceIndex ${ifIndex} -AddressFamily IPv6 -ErrorAction SilentlyContinue |
           ForEach-Object { $_.ServerAddresses } | Where-Object { $_ })
+        # Na mesma permissão da troca, para o Windows perguntar uma vez só.
+        $flushed = $false
+        $renewed = $false
+        ${flushDns ? `& "$env:SystemRoot\\System32\\ipconfig.exe" /flushdns | Out-Null; $flushed = ($LASTEXITCODE -eq 0)` : ""}
+        ${renewIp ? `$nic = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object { $_.Name -eq $adapter.Name } | Select-Object -First 1
+        if ($nic -and $nic.GetIPProperties().GetIPv4Properties().IsDhcpEnabled) {
+          & "$env:SystemRoot\\System32\\ipconfig.exe" /renew $nic.Name | Out-Null
+          $renewed = ($LASTEXITCODE -eq 0)
+        }` : ""}
         [PSCustomObject]@{
           ok = $true
           appliedServersIpv6 = @($appliedV6)
           adapterName = [string]$adapter.Name
           ifIndex = [int]${ifIndex}
           appliedServers = @($appliedCheck)
+          flushed = $flushed
+          renewed = $renewed
         } | ConvertTo-Json -Compress
       `;
-        const stdout = await executePowerShellScriptSafe(psScript);
+        const stdout = await runAsAdmin(psScript, { timeoutMs: renewIp ? 90_000 : 30_000 });
         let result;
         try {
           result = JSON.parse(stdout);
@@ -743,24 +737,8 @@ module.exports = {
           };
         }
 
-        // Limpa cache DNS do Windows se solicitado
-        let flushOutput = null;
-        if (flushDns) {
-          try {
-            await execPromise("ipconfig", ["/flushdns"], { windowsHide: true, timeout: 8000 });
-            await execPromise(getPowerShellPath(), ["-NoProfile", "-NonInteractive", "-Command", "Clear-DnsClientCache"], { windowsHide: true, timeout: 8000 }).catch(() => {});
-            flushOutput = "Cache DNS liberado com sucesso.";
-          } catch (_) {}
-        }
-
-        // Renova IP caso explicitamente pedido
-        let renewOutput = null;
-        if (renewIp && result.adapterName) {
-          try {
-            await execPromise("ipconfig", ["/renew", result.adapterName], { windowsHide: true, timeout: 8000 });
-            renewOutput = "Endereço IP renovado com sucesso.";
-          } catch (_) {}
-        }
+        const flushOutput = result.flushed ? "Cache DNS liberado com sucesso." : null;
+        const renewOutput = result.renewed ? "Endereço IP renovado com sucesso." : null;
 
         // Teste de resolução pós-aplicação com fallback automático de proteção
         const testResolver = new Resolver({ timeout: 2500, tries: 1 });
@@ -837,9 +815,8 @@ module.exports = {
           verification: `DNS ${providerName} (${appliedServers.join(", ")}) confirmado no Windows com resolução testada com sucesso.`
         };
       } catch (error) {
-        const output = String(error?.stderr || error?.stdout || "").trim();
-        const message = output || error?.message || String(error);
-        const needsAdmin = /access is denied|acesso negado|administrat|permiss|recurso CIM|PermissionDenied/i.test(message);
+        const message = error?.message || String(error);
+        const needsAdmin = Boolean(error?.needsAdmin);
 
         writeDnsAuditLog({
           status: 0,
@@ -860,7 +837,7 @@ module.exports = {
           status: 0,
           needsAdmin,
           error: needsAdmin
-            ? "A alteração do DNS requer privilégios de Administrador. Execute o Raul Otimização como Administrador."
+            ? message
             : `Falha ao aplicar DNS: ${message}`,
         };
       }
@@ -900,13 +877,7 @@ module.exports = {
       } else return {ok:false,error:"Modo de restauração desconhecido."};
 
       try {
-        const stdout = await executePowerShellScriptSafe(psScript);
-
-        // Limpa cache DNS após restaurar
-        try {
-          await execPromise("ipconfig", ["/flushdns"], { windowsHide: true, timeout: 8000 });
-          await execPromise(getPowerShellPath(), ["-NoProfile", "-NonInteractive", "-Command", "Clear-DnsClientCache"], { windowsHide: true, timeout: 8000 }).catch(() => {});
-        } catch (_) {}
+        const stdout = await runAsAdmin(psScript + tools.FLUSH_QUIET);
 
         const res = JSON.parse(String(stdout || "{}").trim());
         if (res?.ok !== true || res.mode !== mode || !Array.isArray(res.appliedServers)) {
@@ -936,9 +907,8 @@ module.exports = {
           ...res,
         };
       } catch (error) {
-        const output = String(error?.stderr || error?.stdout || "").trim();
-        const message = output || error?.message || String(error);
-        const needsAdmin = /access is denied|acesso negado|administrat|permiss/i.test(message);
+        const message = error?.message || String(error);
+        const needsAdmin = Boolean(error?.needsAdmin);
 
         writeDnsAuditLog({
           status: 0,
@@ -958,9 +928,7 @@ module.exports = {
           ok: false,
           status: 0,
           needsAdmin,
-          error: needsAdmin
-            ? "A restauração do DNS requer privilégios de Administrador."
-            : message,
+          error: message,
         };
       }
     });
@@ -989,83 +957,29 @@ module.exports = {
     });
 
     // ========================================================
-    // 6. LIMPAR CACHE DNS DO WINDOWS
+    // 6. FERRAMENTAS DE REPARO (cache DNS, IP, Winsock e TCP/IP)
     // ========================================================
-    ipcMain.handle("network:flush-dns", async () => {
-      cachedNetworkDetails = null;
-      try {
-        const { stdout } = await execPromise("ipconfig", ["/flushdns"], { windowsHide: true, timeout: 10000 });
-        try {
-          await execPromise(getPowerShellPath(), ["-NoProfile", "-NonInteractive", "-Command", "Clear-DnsClientCache"], { windowsHide: true, timeout: 10000 });
-        } catch (_) {}
-
-        return {
-          ok: true,
-          output: String(stdout || "Liberação do cache do resolvedor DNS bem-sucedida.").trim(),
-        };
-      } catch (error) {
-        return { ok: false, error: error?.message || String(error) };
-      }
+    const repair = tools.createNetworkTools({
+      runScript, runAsAdmin, isAdmin,
+      exec: (file, args, options) => execPromise(file, args, options),
     });
-
-    // ========================================================
-    // 7. RENOVAR IP DO ADAPTADOR
-    // ========================================================
-    ipcMain.handle("network:renew-ip", async (_event, payload = {}) => {
-      cachedNetworkDetails = null;
-      const adapterName = String(payload?.adapterName || "").trim();
-      if (adapterName && !/^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,127}$/u.test(adapterName)) {
-        return { ok: false, error: "Nome de adaptador inválido." };
-      }
-      try {
-        const args = adapterName ? ["/renew", adapterName] : ["/renew"];
-        const { stdout } = await execPromise("ipconfig", args, { windowsHide: true, timeout: 15000 });
-        return {
-          ok: true,
-          output: String(stdout || "Configuração IP renovada.").trim(),
-        };
-      } catch (error) {
-        return { ok: false, error: error?.message || String(error) };
-      }
-    });
-
-    // ========================================================
-    // 8. RESET WINSOCK & TCP/IP
-    // ========================================================
-    ipcMain.handle("network:reset-winsock", async () => {
-      cachedNetworkDetails = null;
-      try {
-        const psScript = `
-          $ErrorActionPreference = 'Stop'
-          $out = (& netsh.exe winsock reset 2>&1 | Out-String)
-          if ($LASTEXITCODE -ne 0 -or $out -match 'access is denied|acesso negado|requires elevation|requer eleva') {
-            throw $out.Trim()
-          }
-          $out.Trim()
-        `;
-        const stdout = await executePowerShellScriptSafe(psScript);
-        return { ok: true, output: String(stdout || "").trim() };
-      } catch (e) {
-        return { ok: false, error: e?.message || String(e) };
-      }
-    });
-
-    ipcMain.handle("network:reset-tcpip", async () => {
-      cachedNetworkDetails = null;
-      try {
-        const psScript = `
-          $ErrorActionPreference = 'Stop'
-          $out = (& netsh.exe int ip reset 2>&1 | Out-String)
-          if ($LASTEXITCODE -ne 0 -or $out -match 'requires elevation|requer eleva') {
-            throw $out.Trim()
-          }
-          $out.Trim()
-        `;
-        const stdout = await executePowerShellScriptSafe(psScript);
-        return { ok: true, output: String(stdout || "").trim() };
-      } catch (e) {
-        return { ok: false, error: e?.message || String(e) };
-      }
+    let repairing = false;
+    function registerRepair(channel, action) {
+      ipcMain.handle(channel, async (_event, payload) => {
+        if (repairing) return { ok: false, error: "Aguarde a ferramenta de rede atual terminar." };
+        repairing = true;
+        try { return await action(payload || {}); }
+        catch (error) { return { ok: false, needsAdmin: Boolean(error?.needsAdmin), error: error?.message || String(error) }; }
+        finally { repairing = false; cachedNetworkDetails = null; }
+      });
+    }
+    registerRepair("network:flush-dns", repair.flushDns);
+    registerRepair("network:renew-ip", repair.renewIp);
+    registerRepair("network:reset-winsock", repair.resetWinsock);
+    registerRepair("network:reset-tcpip", repair.resetTcpip);
+    ipcMain.handle("network:fixed-ip-adapters", async () => {
+      try { return { ok: true, adapters: await repair.fixedIpAdapters() }; }
+      catch (error) { return { ok: false, adapters: [], error: error.message }; }
     });
 
     ipcMain.handle("network:scan", async () => {

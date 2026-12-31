@@ -92,7 +92,7 @@ export default function WindowsSystemRepair() {
       <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-4 py-3 flex items-start gap-3">
         <Icon name="zap" size={16} className="text-blue-400 mt-0.5 shrink-0" />
         <p className="text-xs text-blue-300/90">
-          Ordem recomendada: <strong>DISM</strong> primeiro (restaura a imagem), depois <strong>SFC</strong> (repara arquivos), por último <strong>CHKDSK</strong> (disco). Execute como Administrador.
+          Ordem recomendada: <strong>DISM</strong> primeiro (restaura a imagem), depois <strong>SFC</strong> (repara arquivos), por último <strong>CHKDSK</strong> (disco). O Windows vai pedir a permissão de administrador: clique em Sim.
         </p>
       </div>
 
@@ -185,7 +185,7 @@ export default function WindowsSystemRepair() {
                       : result?.ok === false 
                         ? (() => {
                             const msg = String(result.error || "Falha na execução.");
-                            return msg.slice(0, 60) + (msg.length > 60 ? "..." : "");
+                            return msg.slice(0, 180) + (msg.length > 180 ? "…" : "");
                           })()
                         : "Aguardando execução para validar integridade."}
                 </p>
@@ -214,4 +214,4 @@ export default function WindowsSystemRepair() {
       </div>
     </div>
   );
-}
+}

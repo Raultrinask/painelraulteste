@@ -40,7 +40,7 @@ const NODE_TEST_SUITES = [
   "tests/uninstaller770.test.cjs",
   "tests/dashboard790.test.cjs",
   "tests/obs7120.test.cjs",
-  "tests/diagnostico7111.test.cjs",
+  "tests/diagnostico7111.test.cjs", "tests/rede7160.test.cjs",
 ];
 
 const STANDALONE_TESTS = [

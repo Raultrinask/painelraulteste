@@ -20,6 +20,7 @@ import TabLoading from "../components/TabLoading.jsx";
 import { useShallow } from "zustand/react/shallow";
 import { useEntitlementsStore, NETWORK_KEYS } from "../store/entitlementsStore.js";
 import { BlurredIp, INITIAL_DNS_PROVIDERS, isIp } from "../features/network/constants.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import { QuickDns, QuickRouting } from "../features/network/QuickNetwork.jsx";
 
 const SmartRoutingTab = lazy(() => import("../features/network/SmartRoutingTab.jsx"));
@@ -110,6 +111,7 @@ export default function NetworkCleanup() {
   const [isRenewingIp, setIsRenewingIp] = useState(false);
   const [isResettingWinsock, setIsResettingWinsock] = useState(false);
   const [isResettingTcpip, setIsResettingTcpip] = useState(false);
+  const [tcpipAsk, setTcpipAsk] = useState(null);
   const [isApplyingDns, setIsApplyingDns] = useState(false);
   const [isRestoringDns, setIsRestoringDns] = useState(false);
   const [appliedDns, setAppliedDns] = useState(null);
@@ -401,9 +403,9 @@ export default function NetworkCleanup() {
       const res = await window.api.invoke("network:flush-dns");
       dropRead("network:get-details", "network:get-adapters");
       if (!res?.ok) throw new Error(res?.error || "Falha ao limpar DNS.");
-      showTempAlert({ type: "success", title: "Cache DNS Limpo", message: "ipconfig /flushdns concluído." }, 4000);
+      showTempAlert({ type: "success", title: "Cache DNS Limpo", message: "O Windows vai buscar os endereços de novo." }, 4000);
     } catch (err) {
-      showTempAlert({ type: "error", title: "Erro", message: String(err?.message || err) }, 4000);
+      showTempAlert({ type: "error", title: "Cache DNS não foi limpo", message: String(err?.message || err) }, 9000);
     } finally {
       setIsFlushingDns(false);
     }
@@ -415,11 +417,15 @@ export default function NetworkCleanup() {
     try {
       const res = await window.api.invoke("network:renew-ip", { adapterName: networkDetails.adapterName });
       dropRead("network:get-details", "network:get-adapters");
+      if (res?.fixedIp) {
+        showTempAlert({ type: "info", title: "IP fixo", message: res.error }, 9000);
+        return;
+      }
       if (!res?.ok) throw new Error(res?.error || "Falha ao renovar IP.");
-      showTempAlert({ type: "success", title: "IP Renovado", message: "Lease DHCP renovado." }, 4000);
+      showTempAlert({ type: "success", title: "IP Renovado", message: "O roteador confirmou o endereço." }, 4000);
       fetchNetworkDetails();
     } catch (err) {
-      showTempAlert({ type: "error", title: "Erro", message: String(err?.message || err) }, 4000);
+      showTempAlert({ type: "error", title: "IP não foi renovado", message: String(err?.message || err) }, 9000);
     } finally {
       setIsRenewingIp(false);
     }
@@ -432,24 +438,37 @@ export default function NetworkCleanup() {
       const res = await window.api.invoke("network:reset-winsock");
       dropRead("network:get-details", "network:get-adapters");
       if (!res?.ok) throw new Error(res?.error || "Falha ao redefinir Winsock.");
-      showTempAlert({ type: "success", title: "Winsock Redefinido", message: "Reinicie o PC para concluir." });
+      showTempAlert({ type: "success", title: "Winsock Redefinido", message: "Reinicie o PC para concluir." }, 9000);
     } catch (err) {
-      showTempAlert({ type: "error", title: "Erro", message: String(err?.message || err) });
+      showTempAlert({ type: "error", title: "Winsock não foi redefinido", message: String(err?.message || err) }, 9000);
     } finally {
       setIsResettingWinsock(false);
     }
   };
 
+  // O reset pode apagar endereços fixos, como o do Radmin VPN, então a pessoa confirma antes.
+  const askResetTcpip = async () => {
+    if (!window.api?.invoke || isResettingTcpip) return;
+    setIsResettingTcpip(true);
+    try {
+      const res = await window.api.invoke("network:fixed-ip-adapters").catch(() => null);
+      setTcpipAsk({ adapters: res?.ok ? res.adapters : null });
+    } finally {
+      setIsResettingTcpip(false);
+    }
+  };
+
   const handleResetTcpip = async () => {
     if (!window.api?.invoke) return;
+    setTcpipAsk(null);
     setIsResettingTcpip(true);
     try {
       const res = await window.api.invoke("network:reset-tcpip");
       dropRead("network:get-details", "network:get-adapters");
       if (!res?.ok) throw new Error(res?.error || "Falha ao redefinir TCP/IP.");
-      showTempAlert({ type: "success", title: "TCP/IP Redefinido", message: "Pilha TCP/IP restaurada." });
+      showTempAlert({ type: "success", title: "TCP/IP Redefinido", message: "Reinicie o PC para concluir." }, 9000);
     } catch (err) {
-      showTempAlert({ type: "error", title: "Erro", message: String(err?.message || err) });
+      showTempAlert({ type: "error", title: "TCP/IP não foi redefinido", message: String(err?.message || err) }, 9000);
     } finally {
       setIsResettingTcpip(false);
     }
@@ -657,9 +676,9 @@ export default function NetworkCleanup() {
             ) : (
               <Sparkles size={15} className="shrink-0 text-[#8B7CFF]" />
             )}
-            <div className="flex flex-col">
+            <div className="flex max-w-sm flex-col">
               <span className="font-bold text-[11px]">{actionAlert.title}</span>
-              <span className="text-[10px] opacity-85">{actionAlert.message}</span>
+              <span className="text-[11px] leading-snug opacity-85">{actionAlert.message}</span>
             </div>
           </div>
         )}
@@ -814,11 +833,24 @@ export default function NetworkCleanup() {
           onFlushDns={handleFlushDns}
           onRenewIp={handleRenewIp}
           onResetWinsock={handleResetWinsock}
-          onResetTcpip={handleResetTcpip}
+          onResetTcpip={askResetTcpip}
           onTestMtu={handleTestMtu}
+          notice={actionAlert}
         />
         </Suspense>
       )}
+      <ConfirmDialog
+        open={Boolean(tcpipAsk)}
+        title="Redefinir o TCP/IP?"
+        confirmLabel="Redefinir"
+        message={(tcpipAsk?.adapters?.length
+          ? `Estes adaptadores usam IP fixo e podem perder o endereço: ${tcpipAsk.adapters.join(", ")}.\nSe isso acontecer, abra o programa da VPN de novo ou digite o IP outra vez.`
+          : tcpipAsk?.adapters
+            ? "Nenhum adaptador conectado usa IP fixo."
+            : "Se você usa IP fixo ou uma VPN como o Radmin, o endereço pode ser apagado.") + "\n\nO PC precisa ser reiniciado para concluir."}
+        onConfirm={handleResetTcpip}
+        onCancel={() => setTcpipAsk(null)}
+      />
     </div>
   );
 }

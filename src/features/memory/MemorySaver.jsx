@@ -13,7 +13,7 @@ const windowsTips = [
 ];
 const fmt = bytes => Math.round(bytes/MiB).toLocaleString("pt-BR")+" MiB";
 
-export default function MemorySaver({ profile, apps, failed, usage, refresh, compression, admin, enable, blocked }) {
+export default function MemorySaver({ profile, apps, failed, usage, refresh, compression, enable, blocked }) {
   const [keys,setKeys]=useState([]);
   const [working,setWorking]=useState("");
   const [notice,setNotice]=useState(null);
@@ -118,9 +118,8 @@ export default function MemorySaver({ profile, apps, failed, usage, refresh, com
         <p className="my-3 text-xs leading-5 text-slate-400">{profile.tip}</p>
         {low && <div className="mb-3 rounded-xl bg-violet-500/10 px-3 py-2 text-xs leading-5 text-violet-200">
           {compression===true ? "Compactação de memória ativa. Mantenha ligada neste PC." :
-            compression===false ? <>A compactação pode ajudar quando a RAM fica cheia. {admin ?
-              <button className="font-semibold underline" disabled={blocked} onClick={enable}>Ativar compactação</button> :
-              "Abra o painel como administrador para ativar."}</> : "Verifique a compactação na seção abaixo."}
+            compression===false ? <>A compactação pode ajudar quando a RAM fica cheia. 
+              <button className="font-semibold underline" disabled={blocked} onClick={enable}>Ativar compactação</button></> : "Verifique a compactação na seção abaixo."}
         </div>}
         <StartupManager />
         {windowsTips.slice(1).map(([id,title,desc])=><details key={id} className="group border-b border-white/5 py-2.5">

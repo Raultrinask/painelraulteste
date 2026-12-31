@@ -270,6 +270,7 @@ safeHandle("system:isAdmin", async () => {
   const isAdmin = await checkIsAdmin();
   return { ok: true, isAdmin };
 });
+safeHandle("system:restart-admin", () => require("./handlers/restartAdmin.cjs").restartAsAdmin(app));
 
 // 2. Hardware Info Rápido e Dinâmico
 let cachedHwInfo = null;
@@ -450,40 +451,9 @@ safeHandle("system:repair", async (_event, args = {}) => {
     return { ok: false, error: "Já existe uma ferramenta de reparo em execução. Aguarde a conclusão." };
   }
 
-  const tool = String(args?.tool || "").toLowerCase();
-  const drive = String(args?.drive || "C:").trim().toUpperCase().replace(/\\+$/, "");
-
-  const toolConfig = {
-    dism: { bin: "Dism.exe", params: ["/Online", "/Cleanup-Image", "/RestoreHealth"], timeout: 600_000, label: "DISM — Restauração de imagem do Windows" },
-    sfc: { bin: "sfc.exe", params: ["/scannow"], timeout: 600_000, label: "SFC — Verificador de arquivos do sistema" },
-    chkdsk: { bin: "chkdsk.exe", params: [drive, "/scan"], timeout: 240_000, label: `CHKDSK — Verificação online do disco ${drive}` },
-    defrag: { bin: "defrag.exe", params: [drive, "/O"], timeout: 600_000, label: `Desfragmentação e Otimização do disco ${drive}` },
-    mrt: { bin: "mrt.exe", params: ["/Q", "/F:Y"], timeout: 600_000, label: "MRT — Ferramenta de Remoção de Software Mal-intencionado (Microsoft)" },
-  };
-
-  const cfg = toolConfig[tool];
-  if (!cfg) {
-    return { ok: false, error: `Ferramenta de reparo inválida: ${tool}` };
-  }
-
-  if ((tool === "chkdsk" || tool === "defrag") && !/^[A-Z]:$/.test(drive)) {
-    return { ok: false, error: "Unidade inválida. Informe uma letra de unidade, como C:." };
-  }
-
   repairInFlight = true;
   try {
-    const { stdout, stderr } = await execFilePromise(cfg.bin, cfg.params, {
-      windowsHide: true,
-      timeout: cfg.timeout,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    return { ok: true, tool: cfg.label, output: [stdout, stderr].filter(Boolean).join("\n").trim() };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err?.killed ? `Tempo limite excedido ao executar ${cfg.label}.` : (err?.message || String(err)),
-      output: [err?.stdout, err?.stderr].filter(Boolean).join("\n").trim(),
-    };
+    return await require("./handlers/systemRepair.cjs").runRepair(args || {}, require("./handlers/_adminShell.cjs"));
   } finally {
     repairInFlight = false;
   }

@@ -109,7 +109,8 @@ function registerSystemHandlers(ipcMain) {
       $memorySpeed = if ($baseSpeed.Count -gt 0) { ($baseSpeed | Measure-Object -Average).Average } else { 0 }
 
       $xmp = "Não confirmado"
-      if ($detectedSpeed -gt 0 -and $memorySpeed -gt 0 -and $detectedSpeed -ge ($memorySpeed * 1.15)) { $xmp = "XMP/EXPO provável" }
+      # Mesma regra da aba Memória: velocidade acima do padrão JEDEC só aparece com o perfil ligado.
+      if ($detectedSpeed -gt 0 -and $memorySpeed -gt 0 -and ($detectedSpeed -gt $memorySpeed -or ($detectedSpeed -ge 2933 -and $detectedSpeed -eq $memorySpeed) -or $detectedSpeed -ge 5200)) { $xmp = "XMP/EXPO provável" }
 
       $score = 100
       if ($memoryUsage -gt 75) { $score -= 15 }
