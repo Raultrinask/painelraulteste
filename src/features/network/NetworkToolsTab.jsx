@@ -18,6 +18,7 @@ export default function NetworkToolsTab({
   onResetWinsock,
   onResetTcpip,
   onTestMtu,
+  notice,
 }) {
   const busy = isFlushingDns || isRenewingIp || isResettingWinsock || isResettingTcpip;
   return (
@@ -112,6 +113,12 @@ export default function NetworkToolsTab({
             </button>
           </div>
         </div>
+        {/* O aviso do topo da página fica fora da tela aqui embaixo. */}
+        {notice && (
+          <p role="status" className={`text-xs leading-relaxed ${notice.type === "success" ? "sem-ok-text" : notice.type === "error" ? "text-rose-300" : "sem-warn-text"}`}>
+            <strong>{notice.title}.</strong> {notice.message}
+          </p>
+        )}
       </div>
 
       <div className="rounded-2xl bg-[#0e0f14] border border-[#1c1e26] p-5 shadow-xl space-y-4">

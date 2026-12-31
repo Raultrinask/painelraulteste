@@ -69,7 +69,8 @@ async function runElevated(script, { timeoutMs = 30_000 } = {}) {
   const exe = getPowerShellPath();
   if (!path.isAbsolute(exe)) throw new ShellError("Windows PowerShell indisponível.");
   const output = path.join(os.tmpdir(), "raul-" + crypto.randomUUID() + ".json");
-  const inner = wrap(script, `
+  const inner = wrap(`if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'O Windows não deu a permissão de administrador, e nada foi alterado.' }
+    ${script}`, `
     $stream = [IO.File]::Open('${quote(output)}', 'CreateNew', 'Write', 'None')
     try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }`);
   const launcher = `

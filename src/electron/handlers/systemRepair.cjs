@@ -20,11 +20,12 @@ function repairScript(cfg, drive) {
   return `
     $ErrorActionPreference = 'Continue'
     $exe = Join-Path $env:SystemRoot 'System32\\${cfg.bin}'
+    $params = @(${list})
     if (-not (Test-Path -LiteralPath $exe)) { throw 'Esta ferramenta não está instalada neste Windows.' }
-    ${cfg.window ? `$p = Start-Process -FilePath $exe -ArgumentList ${list} -Wait -PassThru
+    ${cfg.window ? `$p = Start-Process -FilePath $exe -ArgumentList $params -Wait -PassThru
     $code = $p.ExitCode
     $text = ''` : `${cfg.unicode ? "try { [Console]::OutputEncoding = [Text.Encoding]::Unicode } catch {}" : ""}
-    $text = (& $exe ${list} 2>&1 | Out-String)
+    $text = (& $exe @params 2>&1 | Out-String)
     $code = $LASTEXITCODE
     try { [Console]::OutputEncoding = $utf8 } catch {}`}
     @{ code = $code; text = $text } | ConvertTo-Json -Compress

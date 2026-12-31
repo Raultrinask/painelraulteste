@@ -835,6 +835,7 @@ export default function NetworkCleanup() {
           onResetWinsock={handleResetWinsock}
           onResetTcpip={askResetTcpip}
           onTestMtu={handleTestMtu}
+          notice={actionAlert}
         />
         </Suspense>
       )}

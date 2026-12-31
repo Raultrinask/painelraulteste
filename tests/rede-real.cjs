@@ -1,6 +1,6 @@
 // Executa as ferramentas de rede de verdade. Só para máquinas descartáveis do GitHub: mexe na conexão.
 if (process.env.GITHUB_ACTIONS !== "true") throw Error("Só roda em máquina descartável do GitHub.");
-const { execFileSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
 const shell = require("../src/electron/handlers/_adminShell.cjs");
 const { registerNetworkHandlers } = require("../src/electron/handlers/network.cjs");
 const os = require("node:os");
@@ -33,7 +33,7 @@ async function step(name, run, check) {
   await step("estado da compactação", () => require("../src/electron/handlers/memoryCompression.cjs").queryOrSetMemoryCompression("status"), r => typeof r.ok === "boolean" && !/\uFFFD/.test(JSON.stringify(r)));
   if (limited) {
     for (const channel of ["network:flush-dns", "network:reset-winsock", "network:reset-tcpip"])
-      await step(channel + " com painel comum", () => call(channel), r => r.ok || (r.error.length < 200 && !/\$|EncodedCommand/.test(r.error)));
+      await step(channel + " com painel comum", () => call(channel), r => (r.ok && channel === "network:flush-dns") || (/permissão/.test(r.error) && r.error.length < 200 && !/\$|EncodedCommand/.test(r.error)));
     process.exit(failed ? 1 : 0);
   }
   await step("script como administrador pela janela do Windows", () => shell.runElevated("'ação ' + ('y' * 3000)"), r => r.length === 3005);
@@ -47,8 +47,12 @@ async function step(name, run, check) {
   require("../src/electron/handlers/networkOptimizer.cjs").registerNetworkOptimizerHandlers({ handle: (k, fn) => { opt[k] = fn; } }, { getPath: () => dir });
   await step("estado do otimizador", () => opt["network:optimizer-status"]({}, { ifIndex: nic.ifIndex }), r => r.ok);
   await step("reparo CHKDSK", () => require("../src/electron/handlers/systemRepair.cjs").runRepair({ tool: "chkdsk", drive: "C:" }, shell), r => r.output && !/\uFFFD|\0/.test(r.output));
+  const direct = spawnSync("chkdsk.exe", ["C:", "/scan"], { encoding: "utf8" });
+  console.log("CHKDSK direto:", direct.status, direct.stdout.slice(0, 300));
+  const { readable, repairScript } = require("../src/electron/handlers/systemRepair.cjs");
+  await step("DISM recebe os parâmetros", async () => JSON.parse(await shell.runAsAdmin(repairScript({ bin: "Dism.exe", params: () => ["/Online", "/Cleanup-Image", "/CheckHealth"] }), { timeoutMs: 120000 })), r => r.code === 0);
+  await step("SFC sai legível", async () => { const r = JSON.parse(await shell.runAsAdmin(repairScript({ bin: "sfc.exe", unicode: true, params: () => ["/?"] }), { timeoutMs: 60000 })); return { ...r, text: readable(r.text) }; }, r => /SCANNOW/i.test(r.text));
   await step("redefinir Winsock", () => call("network:reset-winsock"), r => r.ok);
   await step("redefinir TCP/IP", () => call("network:reset-tcpip"), r => r.ok);
-  console.log(execFileSync("netsh.exe", ["int", "ip", "reset"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).slice(0, 1500));
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
