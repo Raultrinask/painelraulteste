@@ -9,7 +9,8 @@ const util = require("util");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const { getPowerShellPath, runElevatedNetworkScript } = require("./_powershell.cjs");
+const { getPowerShellPath } = require("./_powershell.cjs");
+const { runAsAdmin } = require("./_adminShell.cjs");
 
 const execFileAsync = util.promisify(execFile);
 
@@ -200,24 +201,21 @@ async function runPowerShellReadOnly(psScript, timeoutMs = 15000) {
   return stripBom(stdout).trim();
 }
 
-async function executePowerShellScriptSafe(psScript, timeoutMs = 45000) {
-  const fullScript = `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false);\n${psScript}`;
-  try {
-    const { stdout } = await execFileAsync(
-      getPowerShellPath(),
-      ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", fullScript],
-      { windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: timeoutMs }
-    );
-    return stripBom(stdout).trim();
-  } catch (directErr) {
-    const msg = String(directErr?.stderr || directErr?.stdout || directErr?.message || "");
-    const isPermissionError = /access is denied|acesso negado|administrat|permiss|recurso CIM|PermissionDenied|requires elevation|requer eleva/i.test(msg);
-    if (!isPermissionError) {
-      throw directErr;
-    }
-
-    return runElevatedNetworkScript(psScript, timeoutMs);
+// Cada passo que o Windows recusa entra em $failed, para o painel nunca dizer "ok" sem ter aplicado.
+const STEP_HELPERS = `
+  $failed = New-Object System.Collections.Generic.List[string]
+  function Set-TcpGlobal($option) {
+    & "$env:SystemRoot\\System32\\netsh.exe" int tcp set global $option | Out-Null
+    if ($LASTEXITCODE -ne 0) { $failed.Add("TCP $option") }
   }
+  function Set-NicValue($label, $params) {
+    try { Set-NetAdapterAdvancedProperty -Name $adapterName @params -ErrorAction Stop } catch { $failed.Add($label) }
+  }
+`;
+
+function explainFailed(failed) {
+  const list = (Array.isArray(failed) ? failed : [failed]).filter(Boolean);
+  return list.length ? `O Windows recusou: ${list.join(", ")}.` : "";
 }
 
 // ============================================================
@@ -452,15 +450,16 @@ async function applyOptimizerChanges(payload, app) {
     "$ErrorActionPreference = 'Stop'",
     `$adapter = Get-NetAdapter -InterfaceIndex ${ifIndex} -ErrorAction Stop`,
     "$adapterName = [string]$adapter.Name",
+    STEP_HELPERS,
     "$qosWarning = $null",
   ];
 
   if (applyTcpTuning) {
     commands.push(
-      "& netsh.exe int tcp set global autotuninglevel=normal | Out-Null",
-      "& netsh.exe int tcp set global ecncapability=disabled | Out-Null",
-      "& netsh.exe int tcp set global timestamps=disabled | Out-Null",
-      "& netsh.exe int tcp set global rss=enabled | Out-Null"
+      "Set-TcpGlobal 'autotuninglevel=normal'",
+      "Set-TcpGlobal 'ecncapability=disabled'",
+      "Set-TcpGlobal 'timestamps=disabled'",
+      "Set-TcpGlobal 'rss=enabled'"
     );
   }
 
@@ -470,12 +469,12 @@ async function applyOptimizerChanges(payload, app) {
       if (prop.registryKeyword && SAFE_KEYWORD_REGEX.test(prop.registryKeyword)) {
         const kw = escapePowerShellLiteral(prop.registryKeyword);
         commands.push(
-          `Set-NetAdapterAdvancedProperty -Name $adapterName -RegistryKeyword '${kw}' -RegistryValue '0' -ErrorAction SilentlyContinue`
+          `Set-NicValue '${escapePowerShellLiteral(prop.label || prop.registryKeyword)}' @{ RegistryKeyword = '${kw}'; RegistryValue = '0' }`
         );
       } else if (prop.displayName) {
         const dn = escapePowerShellLiteral(prop.displayName);
         commands.push(
-          `Set-NetAdapterAdvancedProperty -Name $adapterName -DisplayName '${dn}' -DisplayValue 'Disabled' -ErrorAction SilentlyContinue`
+          `Set-NicValue '${escapePowerShellLiteral(prop.label || prop.displayName)}' @{ DisplayName = '${dn}'; DisplayValue = 'Disabled' }`
         );
       }
     }
@@ -506,30 +505,28 @@ async function applyOptimizerChanges(payload, app) {
     );
   }
 
-  commands.push("[PSCustomObject]@{ ok = $true; qosWarning = $qosWarning } | ConvertTo-Json -Compress");
+  commands.push("[PSCustomObject]@{ ok = $true; qosWarning = $qosWarning; failed = @($failed) } | ConvertTo-Json -Compress");
 
   try {
-    const stdout = await executePowerShellScriptSafe(commands.join("\n"), 45000);
-    let psResult = {};
-    try {
-      psResult = JSON.parse(stdout || "{}");
-    } catch (_) {}
+    const psResult = JSON.parse(await runAsAdmin(commands.join("\n"), { timeoutMs: 45000 }));
+    const refused = explainFailed(psResult.failed);
 
     const updatedStatus = await queryOptimizerStatus(ifIndex, app);
     return {
-      ok: true,
       ...updatedStatus,
+      ok: !refused,
+      ...(refused ? { error: refused } : {}),
       qosWarning: psResult.qosWarning || null,
       snapshotCreated: snapRes.created,
     };
   } catch (err) {
-    const message = String(err?.stderr || err?.stdout || err?.message || err);
-    const needsAdmin = /access is denied|acesso negado|administrat|permiss|requires elevation|requer eleva/i.test(message);
+    const message = String(err?.message || err);
+    const needsAdmin = Boolean(err?.needsAdmin);
     return {
       ok: false,
       needsAdmin,
       error: needsAdmin
-        ? "Privilégios de Administrador são necessários para aplicar otimizações de rede."
+        ? message
         : `Falha ao aplicar otimizações de rede: ${message}`,
     };
   }
@@ -563,26 +560,27 @@ async function revertOptimizerChanges(payload = {}, app) {
     "$ErrorActionPreference = 'Stop'",
     `$adapter = Get-NetAdapter -InterfaceIndex ${ifIndex} -ErrorAction Stop`,
     "$adapterName = [string]$adapter.Name",
+    STEP_HELPERS,
   ];
 
   // Restaura TCP Global
   const tcp = snapshot.tcp || {};
   const autoTuning = String(tcp.autoTuning || "").toLowerCase();
   if (VALID_TCP_AUTOTUNING.has(autoTuning)) {
-    commands.push(`& netsh.exe int tcp set global autotuninglevel=${autoTuning} | Out-Null`);
+    commands.push(`Set-TcpGlobal 'autotuninglevel=${autoTuning}'`);
   }
   const ecn = String(tcp.ecn || "").toLowerCase();
   if (VALID_TCP_ECN.has(ecn)) {
-    commands.push(`& netsh.exe int tcp set global ecncapability=${ecn} | Out-Null`);
+    commands.push(`Set-TcpGlobal 'ecncapability=${ecn}'`);
   }
   let timestamps = String(tcp.timestamps || "").toLowerCase();
   if (timestamps === "allowed") timestamps = "default";
   if (VALID_TCP_TIMESTAMPS.has(timestamps)) {
-    commands.push(`& netsh.exe int tcp set global timestamps=${timestamps} | Out-Null`);
+    commands.push(`Set-TcpGlobal 'timestamps=${timestamps}'`);
   }
   const rss = String(tcp.rss || "").toLowerCase();
   if (VALID_TCP_RSS.has(rss)) {
-    commands.push(`& netsh.exe int tcp set global rss=${rss} | Out-Null`);
+    commands.push(`Set-TcpGlobal 'rss=${rss}'`);
   }
 
   // Restaura propriedades avançadas de NIC suportadas
@@ -598,13 +596,13 @@ async function revertOptimizerChanges(payload = {}, app) {
         const kw = escapePowerShellLiteral(prop.registryKeyword);
         const rv = escapePowerShellLiteral(prop.registryValue);
         commands.push(
-          `Set-NetAdapterAdvancedProperty -Name $adapterName -RegistryKeyword '${kw}' -RegistryValue '${rv}' -ErrorAction SilentlyContinue`
+          `Set-NicValue '${escapePowerShellLiteral(prop.label || prop.registryKeyword)}' @{ RegistryKeyword = '${kw}'; RegistryValue = '${rv}' }`
         );
       } else if (prop.displayName && prop.displayValue) {
         const dn = escapePowerShellLiteral(prop.displayName);
         const dv = escapePowerShellLiteral(prop.displayValue);
         commands.push(
-          `Set-NetAdapterAdvancedProperty -Name $adapterName -DisplayName '${dn}' -DisplayValue '${dv}' -ErrorAction SilentlyContinue`
+          `Set-NicValue '${escapePowerShellLiteral(prop.label || prop.displayName)}' @{ DisplayName = '${dn}'; DisplayValue = '${dv}' }`
         );
       }
     }
@@ -614,7 +612,7 @@ async function revertOptimizerChanges(payload = {}, app) {
   const origMtu = Number(snapshot.mtu);
   if (Number.isInteger(origMtu) && origMtu >= 576 && origMtu <= 9000) {
     commands.push(
-      `Set-NetIPInterface -InterfaceIndex ${ifIndex} -AddressFamily IPv4 -NlMtuBytes ${origMtu} -ErrorAction SilentlyContinue`
+      `Set-NetIPInterface -InterfaceIndex ${ifIndex} -AddressFamily IPv4 -NlMtuBytes ${origMtu} -ErrorAction Stop`
     );
   }
 
@@ -623,11 +621,12 @@ async function revertOptimizerChanges(payload = {}, app) {
     "try {",
     "  Get-NetQosPolicy -Name 'RaulOpt_QoS_*' -ErrorAction SilentlyContinue | Remove-NetQosPolicy -Confirm:$false -ErrorAction SilentlyContinue",
     "} catch {}",
-    "[PSCustomObject]@{ ok = $true } | ConvertTo-Json -Compress"
+    "[PSCustomObject]@{ ok = $true; failed = @($failed) } | ConvertTo-Json -Compress"
   );
 
   try {
-    await executePowerShellScriptSafe(commands.join("\n"), 45000);
+    const refused = explainFailed(JSON.parse(await runAsAdmin(commands.join("\n"), { timeoutMs: 45000 })).failed);
+    if (refused) return { ok: false, error: `${refused} A cópia dos valores originais foi mantida.` };
 
     // Remove snapshot somente após restauração confirmada
     try {
@@ -642,13 +641,13 @@ async function revertOptimizerChanges(payload = {}, app) {
       ...updatedStatus,
     };
   } catch (err) {
-    const message = String(err?.stderr || err?.stdout || err?.message || err);
-    const needsAdmin = /access is denied|acesso negado|administrat|permiss|requires elevation|requer eleva/i.test(message);
+    const message = String(err?.message || err);
+    const needsAdmin = Boolean(err?.needsAdmin);
     return {
       ok: false,
       needsAdmin,
       error: needsAdmin
-        ? "Privilégios de Administrador são necessários para reverter as otimizações."
+        ? message
         : `Falha ao reverter otimizações: ${message}`,
     };
   }

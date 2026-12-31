@@ -75,6 +75,7 @@ function registerMemoryHandlers(ipcMain, getScriptPath) {
 
     try {
       const script = `
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
         $mem = Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1
         if ($null -eq $mem) { throw "Nenhuma memória RAM detectada." }
         

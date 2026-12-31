@@ -304,11 +304,16 @@ switch ($Task) {
   }
 
   "dns_cache" {
-    try {
-      & ipconfig.exe /flushdns | Out-Null
-      Write-Host "[OK] DNS cache limpo (flushdns concluído)."
-    } catch {
-      Write-Host "[!] DNS flush falhou."
+    & ipconfig.exe /flushdns | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Host "[OK] Cache DNS limpo."
+    } elseif (-not $isAdmin) {
+      # O Windows 11 26H2 passou a exigir administrador para limpar o cache DNS.
+      Write-Host "[ERRO] Este Windows só limpa o cache DNS com o painel aberto como administrador." -ForegroundColor Red
+      exit 2
+    } else {
+      Write-Host "[ERRO] O Windows não limpou o cache DNS. Confira se o serviço Cliente DNS está ligado." -ForegroundColor Red
+      exit 1
     }
   }
 

@@ -1,9 +1,5 @@
-const { execFile } = require("child_process");
-const util = require("util");
-const { getPowerShellPath } = require("./_powershell.cjs");
+const { runScript, runAsAdmin } = require("./_adminShell.cjs");
 const { getMemoryCompressionRecommendation } = require("./memoryPolicy.cjs");
-
-const execFileAsync = util.promisify(execFile);
 
 async function queryOrSetMemoryCompression(action) {
   const operation = action === "enable"
@@ -12,9 +8,6 @@ async function queryOrSetMemoryCompression(action) {
       ? "Disable-MMAgent -MemoryCompression"
       : "";
   const script = String.raw`
-$ErrorActionPreference = "Stop"
-$ProgressPreference = "SilentlyContinue"
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $ramGB = 0
 try {
     $computer = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
@@ -27,7 +20,11 @@ try {
     if ("${operation}" -ne "") {
         ${operation}
     }
-    $agent = Get-MMAgent -ErrorAction Stop
+    $agent = try { Get-MMAgent -ErrorAction Stop } catch {
+        # Sem administrador o Windows nega esta leitura, mas o processo da compactação continua visível.
+        if (Get-Process -Name "Memory Compression" -ErrorAction SilentlyContinue) { [pscustomobject]@{ MemoryCompression = $true } }
+        else { throw "O Windows só informa a compactação com o painel aberto como administrador." }
+    }
     $property = $agent.PSObject.Properties['MemoryCompression']
     $enabled = if ($null -ne $property) { [bool]$property.Value } else { $null }
     if ($null -eq $enabled) { throw "Get-MMAgent não informou MemoryCompression neste Windows." }
@@ -37,13 +34,8 @@ try {
 }
 `;
 
-  const { stdout } = await execFileAsync(
-    getPowerShellPath(),
-    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-    { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024, encoding: "utf8" }
-  );
-  const output = String(stdout || "").trim().split(/\r?\n/).filter(Boolean).pop();
-  if (!output) throw new Error("PowerShell não retornou o estado da compactação de memória.");
+  const output = await (operation ? runAsAdmin(script) : runScript(script));
+  if (!output) throw new Error("O Windows não informou o estado da compactação de memória.");
   return JSON.parse(output);
 }
 
@@ -82,7 +74,7 @@ function registerMemoryCompressionHandlers(ipcMain) {
       }
       return response;
     } catch (error) {
-      return { ok: false, error: error?.message || String(error) };
+      return { ok: false, needsAdmin: Boolean(error?.needsAdmin), error: error?.message || String(error) };
     }
   });
 }

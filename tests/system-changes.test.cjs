@@ -90,7 +90,13 @@ function network(t, replies = []) {
   const dir = temp(t);
   const handlers = {};
   const commands = [];
+  const shell = async command => {
+    commands.push(command);
+    if (!replies.length) throw new Error("Nenhum comando esperado");
+    return replies.shift();
+  };
   const mod = load("network", {
+    "./_adminShell.cjs": { runScript: shell, runAsAdmin: shell, isAdmin: async () => true },
     dns: { promises: { Resolver: class {
       setServers() {}
       async resolve4() { return ["192.0.2.10"]; }

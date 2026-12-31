@@ -6,6 +6,7 @@ import { recordSample } from "../features/memory/trends.mjs";
 import { observeVisible } from "../lib/economy.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, AlertTriangle, Cpu, ExternalLink, HardDrive, Layers3, MemoryStick, RefreshCw, RotateCcw, ShieldCheck, Sparkles } from "lucide-react";
+import RestartAsAdmin from "../components/RestartAsAdmin.jsx";
 import { openExternalUrl } from "../lib/openExternal.js";
 import { useStandbyAutoStore } from "../lib/standbyAuto.js";
 
@@ -167,7 +168,7 @@ export default function Memory() {
       </header>
 
       {message && <div role="status" className={`rounded-xl border px-4 py-3 text-sm ${message.type === "success" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-rose-500/30 bg-rose-500/10 text-rose-200"}`}>{message.text}</div>}
-      {isAdmin === false && <div className="flex gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-sm text-amber-100"><ShieldCheck className="mt-0.5 shrink-0 text-amber-300" size={17} /><p>O painel está sem privilégios de Administrador. A leitura continua disponível, mas algumas ações de memória podem exigir elevação.</p></div>}
+      {isAdmin === false && <div className="flex gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-sm text-amber-100"><ShieldCheck className="mt-0.5 shrink-0 text-amber-300" size={17} /><p>O painel está sem privilégios de Administrador. A leitura continua disponível. Para limpar a memória em espera, reabra o painel com essa permissão.</p><RestartAsAdmin className="ml-auto shrink-0" /></div>}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric icon={MemoryStick} label="RAM instalada" value={ramGB ? `${ramGB.toLocaleString("pt-BR")} GB` : scanning ? "Lendo…" : "Indisponível"} detail="Leitura do hardware" />
@@ -178,7 +179,7 @@ export default function Memory() {
 
       <Diagnostics memoryOnly />
       <MemoryAnalysis usage={usage} samples={samples} refreshId={refreshId} recommendation={recommendationText}
-        saver={{compression:compression?.memoryCompression,admin:isAdmin,enable:()=>runCompression("enable"),blocked:Boolean(busy)||scanning}}
+        saver={{compression:compression?.memoryCompression,enable:()=>runCompression("enable"),blocked:Boolean(busy)||scanning}}
         onStartup={() => window.api.invoke("memory:open-startup").catch(() => setMessage({ type: "error", text: "Abra Configurações → Aplicativos → Inicialização." }))} />
 
       {compression?.error && <p className="rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-3 text-xs text-rose-200">Leitura da compactação indisponível: {compression.error}</p>}
@@ -189,8 +190,8 @@ export default function Memory() {
           <p className="mt-3 text-sm leading-relaxed text-slate-300">A compactação reduz o espaço ocupado por dados pouco usados e consome processamento. Altere uma opção por vez e acompanhe o uso de RAM.</p>
           <div className="mt-4 rounded-xl border border-white/5 bg-black/20 p-3 text-xs text-slate-400">Estado atual: <strong className="text-slate-200">{compression?.memoryCompression === true ? "MemoryCompression = True" : compression?.memoryCompression === false ? "MemoryCompression = False" : "não lido"}</strong>. O scan nunca muda esta opção automaticamente.</div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button className="btn-primary" disabled={Boolean(busy) || scanning || compression?.memoryCompression === true || isAdmin !== true} onClick={() => runCompression("enable")}>{busy === "compression-enable" ? "Ativando…" : "Habilitar compactação"}</button>
-            <button className="btn-ghost" disabled={Boolean(busy) || scanning || compression?.memoryCompression === false || isAdmin !== true} onClick={() => runCompression("disable")}>{busy === "compression-disable" ? "Desativando…" : "Desabilitar / reverter"}</button>
+            <button className="btn-primary" disabled={Boolean(busy) || scanning || compression?.memoryCompression === true} onClick={() => runCompression("enable")}>{busy === "compression-enable" ? "Ativando…" : "Habilitar compactação"}</button>
+            <button className="btn-ghost" disabled={Boolean(busy) || scanning || compression?.memoryCompression === false} onClick={() => runCompression("disable")}>{busy === "compression-disable" ? "Desativando…" : "Desabilitar / reverter"}</button>
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-500">O Windows pode precisar de reinicialização para refletir a alteração em alguns sistemas. O painel consulta novamente o Get-MMAgent após cada ação.</p>
         </article>

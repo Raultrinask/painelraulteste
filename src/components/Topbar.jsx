@@ -11,6 +11,7 @@ import { useThemeStore } from "../lib/theme.js";
 import { useAuthStore } from "../store/authStore.js";
 import { useEntitlementsStore } from "../store/entitlementsStore.js";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
+import RestartAsAdmin from "./RestartAsAdmin.jsx";
 
 function Topbar({ isFirstRun = false, isAuthScreen = false }) {
   const navigate = useNavigate();
@@ -222,7 +223,8 @@ function Topbar({ isFirstRun = false, isAuthScreen = false }) {
                   {elevated !== null && (
                     <div className="mt-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                       <strong>{elevated ? "Modo administrador" : "Modo padrão"}</strong>
-                      {!elevated && <p>Para ajustes que exigem permissão, feche o painel e escolha “Executar como administrador” no atalho.</p>}
+                      {!elevated && <p>Alguns ajustes exigem permissão do Windows.</p>}
+                      {!elevated && <RestartAsAdmin className="mt-1.5" />}
                     </div>
                   )}
                   <div className="mt-2.5 space-y-1.5">

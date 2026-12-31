@@ -89,6 +89,7 @@ const validInvokeChannels = new Set([
   "network:renew-ip",
   "network:reset-winsock",
   "network:reset-tcpip",
+  "network:fixed-ip-adapters",
 
   // Smart Routing Engine
   "routing:detect-games",
@@ -148,6 +149,7 @@ const validInvokeChannels = new Set([
   "system:health-scan",
   "system:log",
   "system:isAdmin",
+  "system:restart-admin",
   "disk:list",
   "disk:kinds",
   "disk:defrag",

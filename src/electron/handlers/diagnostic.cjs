@@ -26,22 +26,27 @@ async function counters(nvidia) {
   const code=String.raw`
     $ErrorActionPreference='SilentlyContinue'
     $page=@(Get-CimInstance Win32_PageFileUsage)
-    $drive=$env:SystemDrive
     $samples=foreach ($i in 1..4) {
-      $d=Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq $drive | Select-Object -First 1
       $gpu=$null
       if (${nvidia?"$false":"$true"}) {
         $engines=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine |
           Where-Object { $_.Name -like '*engtype_3D*' } | Group-Object { $_.Name -replace '^pid_[0-9]+_','' }
         $gpu=$engines | ForEach-Object { ($_.Group | Measure-Object UtilizationPercentage -Sum).Sum } | Measure-Object -Maximum | Select-Object -ExpandProperty Maximum
       }
-      [pscustomobject]@{disk=if ($null -ne $d.PercentIdleTime) {100-[double]$d.PercentIdleTime};gpu=$gpu}
+      [pscustomobject]@{gpu=$gpu}
       if($i -lt 4) { Start-Sleep -Milliseconds 1000 }
     }
     [pscustomobject]@{samples=@($samples);pageMiB=if ($page.Count) {($page | Measure-Object CurrentUsage -Sum).Sum}} | ConvertTo-Json -Depth 3 -Compress
   `;
   const {stdout}=await exec(getPowerShellPath(),["-NoProfile","-NonInteractive","-Command",code],{windowsHide:true,timeout:15000});
   return JSON.parse(stdout.trim());
+}
+// O contador de disco do WMI não responde em alguns PCs. O driver do disco informa o mesmo dado direto.
+async function diskBusy() {
+  const {runPowerShell}=require("./_runner.cjs");
+  const res=await runPowerShell("disk-busy.ps1",[],{timeoutMs:15000}).promise;
+  const list=JSON.parse(res.stdout.trim());
+  return Array.isArray(list) ? list : [];
 }
 async function sample(nvidia) {
   const rows=[];
@@ -58,11 +63,11 @@ async function sample(nvidia) {
   }
   return rows;
 }
-function analyze({rows,counters,volume,total,groups}) {
+function analyze({rows,counters,diskUse=[],volume,total,groups}) {
   const cpu=metric(rows.map(r=>r.cpu),90);
   const gpu=metric(rows.map(r=>r.gpu),95);
   const fallback=metric(counters.samples.map(r=>pct(r.gpu)),95);
-  const disk=metric(counters.samples.map(r=>pct(r.disk)),90);
+  const disk=metric(diskUse.map(pct),90);
   const ram=metric(rows.map(r=>100*(1-r.available/total)),90);
   ram.high=rows.filter(r=>getMemoryPressure(total,r.available)==="high").length>=3;
   const storage=volume && volume.blocks>0 ? {free:volume.bavail*volume.bsize,percent:pct(100*volume.bavail/volume.blocks)} : null;
@@ -74,9 +79,9 @@ async function diagnose() {
   const root=process.env.SystemRoot || "C:\\Windows";
   const tool=path.join(root,"System32","nvidia-smi.exe");
   const nvidia=fs.existsSync(tool) ? tool : null;
-  const [rows,perf,volume,groups]=await Promise.all([sample(nvidia),counters(nvidia).catch(()=>({samples:[]})),
+  const [rows,perf,diskUse,volume,groups]=await Promise.all([sample(nvidia),counters(nvidia).catch(()=>({samples:[]})),diskBusy().catch(()=>[]),
     fs.promises.statfs(path.parse(root).root).catch(()=>null),listProcesses().catch(()=>[])]);
-  return analyze({rows,counters:perf,volume,total:os.totalmem(),groups});
+  return analyze({rows,counters:perf,diskUse,volume,total:os.totalmem(),groups});
 }
 function registerDiagnostic(ipcMain) {
   let report=null,busy=null;

@@ -1,6 +1,7 @@
 ﻿import React from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey.js";
 import ModalPortal from "./ModalPortal.jsx";
+import RestartAsAdmin from "./RestartAsAdmin.jsx";
 
 // ============================================================
 // PROGRESS MODAL — com classificação real de resultados
@@ -153,6 +154,13 @@ export default function ProgressModal({ open, title, items, log, onClose, onCanc
             );
           })}
         </ul>
+
+        {!running && counts.permission > 0 && (
+          <div className="mt-4 text-xs text-steel-300">
+            <p>Os itens sem permissão só funcionam com o painel aberto como administrador.</p>
+            <RestartAsAdmin className="mt-2" />
+          </div>
+        )}
 
         {log && (
           <pre className="mt-4 max-h-[140px] overflow-auto bg-ink-950 border border-ink-800 rounded-lg p-3 text-[11px] text-steel-400 font-mono whitespace-pre-wrap">

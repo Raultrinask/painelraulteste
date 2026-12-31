@@ -19,6 +19,7 @@ export default function NetworkToolsTab({
   onResetTcpip,
   onTestMtu,
 }) {
+  const busy = isFlushingDns || isRenewingIp || isResettingWinsock || isResettingTcpip;
   return (
     <div className="space-y-4">
       <NetworkProof />
@@ -30,7 +31,7 @@ export default function NetworkToolsTab({
             <span>Utilitários de Diagnóstico e Reparo de Conexão</span>
           </h3>
           <p className="text-xs text-[#A1A1B2] mt-0.5">
-            Comandos nativos do Windows para redefinir a pilha de rede sem perda de dados.
+            Comandos do próprio Windows. Quando ele pedir a permissão de administrador, clique em Sim.
           </p>
         </div>
 
@@ -41,16 +42,16 @@ export default function NetworkToolsTab({
                 <Trash2 size={16} className="text-[#8B7CFF]" />
                 <span className="text-xs font-bold text-white">Esvaziar Cache DNS</span>
               </div>
-              <p className="text-xs text-[#A1A1B2] mt-1">Executa `ipconfig /flushdns`.</p>
+              <p className="text-xs text-[#A1A1B2] mt-1">Apaga os endereços guardados. Ajuda quando um site ou jogo não conecta.</p>
             </div>
             <button
               type="button"
               onClick={onFlushDns}
-              disabled={isFlushingDns}
+              disabled={busy}
               className="w-fit px-3.5 py-1.5 rounded-xl border border-[#232533] bg-[#14151e] hover:bg-[#1a1c28] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <RotateCcw size={12} className={isFlushingDns ? "animate-spin" : ""} />
-              <span>Limpar Cache DNS</span>
+              <span>{isFlushingDns ? "Limpando…" : "Limpar Cache DNS"}</span>
             </button>
           </div>
 
@@ -60,16 +61,16 @@ export default function NetworkToolsTab({
                 <RefreshCw size={16} className="text-sky-400" />
                 <span className="text-xs font-bold text-white">Renovar Conexão IP</span>
               </div>
-              <p className="text-xs text-[#A1A1B2] mt-1">Solicita novo lease via `ipconfig /renew`.</p>
+              <p className="text-xs text-[#A1A1B2] mt-1">Pede um endereço novo ao roteador. A internet pode cair por alguns segundos.</p>
             </div>
             <button
               type="button"
               onClick={onRenewIp}
-              disabled={isRenewingIp}
+              disabled={busy}
               className="w-fit px-3.5 py-1.5 rounded-xl border border-[#232533] bg-[#14151e] hover:bg-[#1a1c28] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <RefreshCw size={12} className={isRenewingIp ? "animate-spin" : ""} />
-              <span>Renovar IP</span>
+              <span>{isRenewingIp ? "Renovando…" : "Renovar IP"}</span>
             </button>
           </div>
 
@@ -79,16 +80,16 @@ export default function NetworkToolsTab({
                 <ShieldCheck size={16} className="text-emerald-400" />
                 <span className="text-xs font-bold text-white">Redefinir Catálogo Winsock</span>
               </div>
-              <p className="text-xs text-[#A1A1B2] mt-1">Executa `netsh winsock reset`.</p>
+              <p className="text-xs text-[#A1A1B2] mt-1">Repara a comunicação dos programas com a rede. Exige reiniciar o PC.</p>
             </div>
             <button
               type="button"
               onClick={onResetWinsock}
-              disabled={isResettingWinsock}
+              disabled={busy}
               className="w-fit px-3.5 py-1.5 rounded-xl border border-[#232533] bg-[#14151e] hover:bg-[#1a1c28] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <RotateCcw size={12} className={isResettingWinsock ? "animate-spin" : ""} />
-              <span>Redefinir Winsock</span>
+              <span>{isResettingWinsock ? "Redefinindo…" : "Redefinir Winsock"}</span>
             </button>
           </div>
 
@@ -98,16 +99,16 @@ export default function NetworkToolsTab({
                 <Network size={16} className="text-amber-400" />
                 <span className="text-xs font-bold text-white">Redefinir Pilha TCP/IP</span>
               </div>
-              <p className="text-xs text-[#A1A1B2] mt-1">Executa `netsh int ip reset`.</p>
+              <p className="text-xs text-[#A1A1B2] mt-1">Volta o TCP/IP ao padrão do Windows. Exige reiniciar o PC e pode apagar IP fixo.</p>
             </div>
             <button
               type="button"
               onClick={onResetTcpip}
-              disabled={isResettingTcpip}
+              disabled={busy}
               className="w-fit px-3.5 py-1.5 rounded-xl border border-[#232533] bg-[#14151e] hover:bg-[#1a1c28] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <RotateCcw size={12} className={isResettingTcpip ? "animate-spin" : ""} />
-              <span>Redefinir TCP/IP</span>
+              <span>{isResettingTcpip ? "Redefinindo…" : "Redefinir TCP/IP"}</span>
             </button>
           </div>
         </div>

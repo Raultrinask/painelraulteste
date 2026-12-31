@@ -247,9 +247,10 @@ test("operações privilegiadas não usam scripts de rede temporários nem Winge
   const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
   for (const handler of ["network", "networkOptimizer"]) {
     const code = read("src/electron/handlers/" + handler + ".cjs");
-    assert.match(code, /runElevatedNetworkScript\(psScript,/);
+    assert.match(code, /runAsAdmin\(/);
     assert.doesNotMatch(code, /tmpScript|Start-Process/);
   }
+  assert.doesNotMatch(read("src/electron/handlers/_adminShell.cjs"), /\.ps1|-File/);
   const winget = read("resources/scripts/scan-software.ps1");
   assert.match(winget, /Microsoft\.DesktopAppInstaller_8wekyb3d8bbwe/);
   assert.match(winget, /Get-AuthenticodeSignature/);
